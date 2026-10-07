@@ -18,7 +18,8 @@ Course home: https://sunelehmann.com/socialgraphs2026-web/index.html
 | 3 | Who matters, and why | [Who Holds the Marvel Universe Together?](weeks/week3.html) — brokers, robustness, six degrees of Spider-Man | Live |
 | 4 | Communities & backbones | [Solid Cores, Moving Borders](weeks/week4.html) — where are the borders of philosophy? Louvain stability, Infomap, overlap, disparity backbone on the philosophers network | Live |
 | 5 | The language half · NLP I | [Fame Buys Length, Not New Words](weeks/week5.html) — does fame buy you words? Heaps' curves with the most-linked Marvel characters read first, against 500 random page orders | Live |
-| 6–8 | NLP II–III, Networks × language | — | Coming |
+| 6 | NLP II | [Strangers in the Graph Are Mostly Namesakes](weeks/week6.html) — names or meaning? TF-IDF closeness against network distance, three name masks, a node-label permutation null and 41 pairs read by hand | Live |
+| 7–8 | NLP III, Networks × language | — | Coming |
 
 The Week 1 page includes a dedicated **🧠 Course Exercise** section mapping the Week 1
 questions (degree, degree sums, average degree, density, degree distribution, in/out-degree,
@@ -55,6 +56,11 @@ Week 5 adds the text of the same 303 Marvel pages:
 - `data/raw/marvel_pages.zip`: 303 plain-text Wikipedia articles, one per Week 1 node (the course's week 5 release, frozen
   snapshot 2026-08-26; 1.8 MB, 4.4 million characters). File names are URL-encoded node ids. Committed as downloaded, so the
   pipeline runs offline; it joins onto `week1_nodes.tsv` / `week1_edges.tsv` by node id.
+
+Week 6 reuses those files and adds one file of our own:
+
+- `data/raw/week6_hand_labels.tsv`: our reading of the 41 close-but-far page pairs (namesake / mantle / story / template / pronoun),
+  one line of evidence each. Written by hand, not downloaded; the header says how it was made and why it is not blind.
 
 ## Analysis pipelines
 
@@ -108,11 +114,25 @@ notebook; degrees reuse `scripts/analyze.py`'s parsing. Tokenizing and the shuff
 `scripts/week5_validate_browser.mjs` (`npm run validate:week5`) checks the page's in-browser fit and search ranking
 (`src/js/week5_core.js`) against the JSON. `weeks/week5/week5_gonuts.ipynb` holds the exploration and validation cells.
 
+**Week 6 — `scripts/week6_analyze.py` → `data/processed/week6.json`, `data/processed/week6_pairs.json` + `weeks/week6/figures/`.**
+TF-IDF exactly as the course page defines it (tf = count/|d|, idf = ln(N/df), no smoothing; checked against a corrected scikit-learn
+reconstruction) under the Week 6 tokenizer, shortest-path distance for all 45,753 page pairs on the undirected Week 1 graph
+(unreachable kept as a category), and every cosine split into per-word contributions. Each page's top-1 neighbour is the "close"
+set; pairs at distance ≥ 3 or unreachable are "far". Names are masked under three definitions (title tokens; the 6.5 capitalisation
+filter; titles plus lead-sentence names), each pair's fate recorded, and the mean cosine at each distance compared with 1,000
+node-label shuffles (seed 42), names in and masked. Robustness reruns the selection with counts, PPMI- and Word2Vec-averaged page
+vectors; the hand labels are cross-tabulated against the automatic name-share rule. The §0.2 numbers from the exercise notebook are
+recomputed and compared on every run. `week6_pairs.json` (each page's 8 closest pages with their top words) feeds the page's toy
+widget and loads on first use. The shuffles and Word2Vec are cached in `data/processed/.week6_cache/` (git-ignored);
+`--no-cache` recomputes everything (about a minute). `scripts/week6_validate_browser.mjs` (`npm run validate:week6`) checks the
+page's in-browser fates, cross-tab and stacked bars (`src/js/week6_core.js`) against the JSON. `weeks/week6/week6_gonuts.ipynb`
+holds the exploration and validation cells. Needs `gensim` for the Word2Vec row (no GloVe download).
+
 ## Running locally
 
 Requirements: Python 3 with `pandas`, `networkx` (≥ 3.4, for `forceatlas2_layout`), `numpy`, `scipy`,
 `matplotlib`, `scikit-learn` and `infomap` (Week 4), `spacy` with its `en_core_web_sm` model (Week 5:
-`python -m spacy download en_core_web_sm`), Node (for `validate:week4` / `validate:week5`), and any static file server.
+`python -m spacy download en_core_web_sm`), `gensim` (Week 6), Node (for `validate:week4` / `validate:week5` / `validate:week6`), and any static file server.
 
 ```bash
 # 1. Regenerate the analyses from the raw dataset
@@ -123,6 +143,8 @@ npm run analyze:week4    # Week 4 -> data/processed/week4.json + weeks/week4/fig
 npm run validate:week4   # Week 4 in-browser computations vs the Python output
 npm run analyze:week5    # Week 5 -> data/processed/week5.json, week5_search.json + weeks/week5/figures/
 npm run validate:week5   # Week 5 in-browser fit and search ranking vs the Python output
+npm run analyze:week6    # Week 6 -> data/processed/week6.json, week6_pairs.json + weeks/week6/figures/
+npm run validate:week6   # Week 6 in-browser fates, cross-tab and stacked bars vs the Python output
 
 # 2. Serve the site locally (any static server works)
 npm start
@@ -144,10 +166,12 @@ weeks/
   week3.html                  # Week 3 — Who Holds the Marvel Universe Together?
   week4.html                  # Week 4 — Solid Cores, Moving Borders (philosophers)
   week5.html                  # Week 5 — Fame Buys Length, Not New Words (Marvel pages as text)
+  week6.html                  # Week 6 — Strangers in the Graph Are Mostly Namesakes (TF-IDF vs network distance)
   week2/                      # week2_gonuts.ipynb, week2_gonuts.md, figures/*.png (embedded in the .md)
   week3/                      # week3_gonuts.ipynb, week3_gonuts.md (figures/ is regenerated and git-ignored)
   week4/                      # week4_gonuts.ipynb, week4_gonuts.md, figures/*.png
   week5/                      # week5_gonuts.ipynb, week5_gonuts.md, figures/*.png
+  week6/                      # week6_gonuts.ipynb, week6_gonuts.md, figures/fig1_names_or_meaning.png
 week2.html                    # redirect stub -> weeks/week2.html (old links)
 src/css/styles.css            # shared dark/comic visual design system
 src/js/
@@ -160,16 +184,19 @@ src/js/
   week3.js                    # Week 3 page
   week4.js, week4_core.js     # Week 4 page; week4_core.js = pure computations shared with the Node validator
   week5.js, week5_core.js     # Week 5 page; week5_core.js = power-law fit + Bag-of-Words ranking, shared with the Node validator
-data/raw/                     # frozen course snapshots (Marvel weeks 1 + 4 + 5, philosophers week 4) + Wikidata caches
-data/processed/               # analysis.json (Week 1), week2.json (Week 2), week3.json (Week 3), week4.json (Week 4), week5.json + week5_search.json (Week 5)
+  week6.js, week6_core.js     # Week 6 page; week6_core.js = fate rule, cross-tab, stacked-bar segments, shared with the Node validator
+data/raw/                     # frozen course snapshots (Marvel weeks 1 + 4 + 5, philosophers week 4) + Wikidata caches + week6_hand_labels.tsv
+data/processed/               # analysis.json (Week 1), week2.json (Week 2), week3.json (Week 3), week4.json (Week 4), week5.json + week5_search.json (Week 5), week6.json + week6_pairs.json (Week 6)
 scripts/analyze.py            # Week 1 pipeline ("npm run analyze")
 scripts/week2_analyze.py      # Week 2 pipeline ("npm run analyze:week2")
 scripts/week3_analyze.py      # Week 3 pipeline ("npm run analyze:week3")
 scripts/week4_analyze.py      # Week 4 pipeline ("npm run analyze:week4")
 scripts/netlib.py             # shared loaders, nulls, NMI, modularity, partition helpers
 scripts/week5_analyze.py      # Week 5 pipeline ("npm run analyze:week5")
+scripts/week6_analyze.py      # Week 6 pipeline ("npm run analyze:week6")
 scripts/week4_validate_browser.mjs   # "npm run validate:week4"
 scripts/week5_validate_browser.mjs   # "npm run validate:week5"
+scripts/week6_validate_browser.mjs   # "npm run validate:week6"
 ```
 
 ### Adding a new week

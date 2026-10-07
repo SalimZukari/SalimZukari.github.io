@@ -6,6 +6,7 @@ __pycache__/
 *.pyc
 data/processed/.week4_cache/
 data/processed/.week5_cache/
+data/processed/.week6_cache/
 
 # Figures the pipelines and notebooks still write but no page or write-up shows
 # (the notebooks keep their own embedded copies). Regenerate freely; don't commit.

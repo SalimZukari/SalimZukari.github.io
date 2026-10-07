@@ -1171,3 +1171,30 @@ section .post-figure { max-width: 100%; }
 @media (max-width: 640px) {
   .w5-ctl { min-width: 100%; }
 }
+
+/* ---------- Week 6: names or meaning ---------- */
+.w6-term { display: inline-flex; align-items: baseline; gap: 4px; background: var(--panel-2); border: 1px solid var(--border); border-radius: 999px; padding: 1px 9px; margin: 2px 4px 2px 0; font-size: 0.82rem; color: var(--text); }
+.w6-term small { color: var(--text-faint); font-size: 0.72rem; }
+.w6-term.is-name { border-color: var(--accent); color: var(--accent); }
+.w6-term.is-pron { border-color: var(--accent-3); color: var(--accent-3); }
+.w6-quotes { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 10px 0 4px; }
+.w6-quote { margin: 0; background: var(--panel); border: 1px solid var(--border); border-left: 3px solid var(--accent-2); border-radius: var(--radius-sm); padding: 10px 14px; color: var(--text-dim); font-size: 0.92rem; overflow-wrap: anywhere; }
+.w6-quote cite { display: block; font-style: normal; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
+.w6-quote mark, .w4-readout mark { background: rgba(255, 61, 104, 0.25); color: var(--text); padding: 0 2px; border-radius: 3px; }
+.w6-case { margin: 26px 0; }
+.w6-case h3 { margin-bottom: 6px; }
+.w6-list { color: var(--text-dim); margin: 0 0 18px; padding-left: 22px; }
+.w6-list li { margin-bottom: 6px; }
+.w6-list small { color: var(--text-faint); }
+.w6-table th.num { text-align: right; }
+.w6-table td { vertical-align: top; }
+#hero-chart .hit-dot:focus { outline: none; stroke: var(--accent-3); stroke-width: 2px; }
+#hook-chart rect:focus, #toy-chart rect:focus, #hero-chart circle:focus { outline: none; stroke: var(--accent-3); stroke-width: 2px; }
+@media (max-width: 640px) {
+  .w6-quotes { grid-template-columns: 1fr; }
+}
+#toy .w4-controls label { flex-wrap: wrap; max-width: 100%; }
+#toy .w5-select { min-width: 0; max-width: 100%; width: 100%; }
+@media (min-width: 641px) { #toy .w5-select { width: auto; } }
+#hero .w5-controls { grid-template-columns: minmax(0, 1fr); }
+#hero-select { min-width: 0; flex: 1 1 200px; }

@@ -1,0 +1,56 @@
+# Week 6 hand labels: why are these two pages textually close?
+# One row per close-but-far pair: each page's TF-IDF top-1 neighbour (Week 6 tokenizer, page TF-IDF variant, names in),
+# network distance >= 3 or unreachable on the undirected Week 1 graph. Rows are in the order they were labelled
+# (pairs shuffled with numpy seed 6 before labelling).
+# Labelled from a sheet showing only each page's lead sentence and the first sentence on each page containing each of
+# the pair's three largest cosine contributors (no cosines, no contribution sizes, no masked values).
+# Caveat, stated on the page: the labeller had already seen a prototype table with name shares for some of these
+# pairs, so the labels are not blind. They are a reading of the text, not of that table.
+# label: namesake | mantle | story | template | pronoun
+#   namesake = the carrying word names different people/things on the two pages
+#   mantle   = the same character, codename or role across pages (incl. adaptations)
+#   story    = the two pages share in-universe or publication story (same team, same series, same antagonist)
+#   template = shared section boilerplate or publication-history phrasing, nothing else
+#   pronoun  = mostly she/her
+page_a	page_b	label	note
+Black_Widow_(Natasha_Romanova)	Synapse_(character)	namesake	Ivan Petrovich (Black Widow's father figure) vs Emily Guerrero's grandfather Ivan; plus her/she and a Daredevil issue citation.
+Emma_Frost	Jack_Frost_(Marvel_Comics)	namesake	Emma Frost vs the Golden Age hero Jack Frost.
+Illuminator_(Marvel_Comics)	Jessica_Jones	namesake	"Jones" on Illuminator's page is a citation author (Jones, J.), not Jessica Jones.
+Tarantula_(Marvel_Comics)	Thunderbolt_(Marvel_Comics)	namesake	Luis Alvarez (a Tarantula) vs Luis Barrett (a Thunderbolt); "military" and "treatment" are separate origin stories.
+Solarman	Spider-Man	namesake	Ben Tucker vs Uncle Ben, and Stan Lee as creator/editor on both.
+Spider-Woman_(Jessica_Drew)	Yo-Yo_Rodriguez	pronoun	she/her on two pages about women; "Rodriguez" is the artist Javier Rodriguez on one page and Elena Rodriguez on the other.
+Baymax	Hulk	namesake	Hiro Takachiho vs Hiro-Kala; "Big" Hero 6 vs "Big Guy".
+Blue_Bullet	Brain_Drain_(character)	story	Both Invaders villains of the WWII era, both created by Roy Thomas and Frank Robbins.
+Super_Rabbit	The_Witness_(character)	template	Timely Comics publication-history phrasing ("published by Timely", cover dates); no shared characters.
+Digitek_(character)	Spider-UK	namesake	"UK" is the Marvel UK imprint on one page and part of the codename on the other.
+Arabian_Knight_(character)	Moon_Knight	namesake	Two unrelated Knights.
+Hrimhari	Red_Wolf_(comics)	namesake	Fenris Wolf's descendant vs the Red Wolf identity.
+Firelord_(character)	Nova_(Richard_Rider)	story	Both Xandarians/Nova Corps: Firelord graduated from the Nova Corps Academy on Xandar.
+Father_Time_(Marvel_Comics)	Hawkeye_(comics)	story	Hawkeye (Clint Barton) disguised himself as a Father Time in Captain America #383.
+Crippler_(character)	Wild_Child_(character)	namesake	Silver Sable's Wild Pack vs the codename Wild Child.
+Deadpool	Mark_Hazzard:_Merc	namesake	"Merc with a Mouth" and writer Mark Waid vs the series Mark Hazzard: Merc; both are mercenaries, nothing else shared.
+Jack_Frost_(Marvel_Comics)	Rockman_(character)	story	Both 1940s Timely heroes from U.S.A. Comics, gathered in the same story; Rockman later joins the Invaders.
+Happy_Sam_Sawyer	Junior_Juniper	story	Both members of Sgt. Fury and his Howling Commandos.
+Black_Fox_(Robert_Paine)	Quicksilver_(Marvel_Comics)	namesake	Black Fox vs 20th Century Fox; Robert Paine vs Robert Frank.
+Dragon_Lord_(character)	Star-Lord	namesake	Two unrelated Lords.
+Hellfire_(J._T._Slade)	Peggy_Carter	namesake	Carter Slade vs Peggy Carter; S.H.I.E.L.D. split into single letters by the tokenizer.
+Backhand_(character)	Silencer_(comics)	story	Both members of Strikeforce: Morituri, fighting the Horde.
+Blue_Diamond_(character)	Blue_Marvel	namesake	Two unrelated Blue heroes; "Diamond" is Diamond Comic Distributors on Blue Marvel's page.
+Garrison_Kane	Solomon_Kane_(comics)	namesake	Weapon X's Garrison Kane vs Robert E. Howard's Solomon Kane.
+Bird-Brain_(Marvel_Comics)	Red_Raven_(Marvel_Comics)	namesake	Bird-Brain vs the Bird People; two different islands.
+Cable_(character)	Ogre_(Marvel_Comics)	namesake	Cable's techno-organic virus vs the villain Techno.
+Brian_Braddock	Miracleman_(character)	story	British publishing history shared with Alan Moore as writer on both (real-world story, not in-universe).
+Killraven	Red_Raven_(Marvel_Comics)	namesake	Jonathan Raven vs Red Raven.
+Ruby_Summers	Scarlet_Scarab	namesake	Ruby Summers vs the Ruby Scarab; Layla Miller vs Layla El-Faouly.
+Force_(comics)	Iron_Man_(Ultimate_Marvel_character)	story	Force is an Iron Man villain who fights Tony Stark (the mainstream one; the close page is the Ultimate version).
+Peggy_Carter	William_Burnside_(character)	story	Both Captain America supporting cast.
+Bucky_(Marvel_Comics)	Janice_Lincoln	story	Janice Lincoln's Beetle is sent to destroy Captain America (Bucky Barnes).
+Brian_Braddock	Captain_Midlands	story	Captain Midlands serves with Captain Britain in MI-13.
+Backhand_(character)	Blackthorn_(character)	story	Both members of Strikeforce: Morituri; their pages share the team's backstory.
+Firelord_(character)	Sean_and_Chris	namesake	Gabriel Lan (Air-Walker) vs Gabriel, the twins' father.
+Charcoal_(comics)	Luke_Cage	namesake	Charcoal's creator Timothy Luke Foote vs Luke Cage; Wizard magazine on both.
+Captain_Ultra	Vance_Astrovik	namesake	Captain Ultra vs Ultra Girl; both pages do mention the Initiative, but the word doing the work is "ultra".
+Doom_2099	Kristoff_Vernard	mantle	Two holders of the Doom name, both rulers of Latveria.
+Power_Man_(Victor_Alvarez)	Tarantula_(Marvel_Comics)	namesake	Victor Alvarez vs Luis Alvarez; Heroes for Hire on both.
+Blue_Eagle_(character)	Moonglow_(comics)	story	Both members of the Squadron Supreme.
+Breeze_Barton	Hawkeye_(comics)	namesake	Breeze Barton vs Clint Barton.

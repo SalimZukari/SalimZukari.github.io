@@ -56,7 +56,11 @@ export const WEEKS = [
   {
     n: 6,
     courseTitle: "NLP II",
-    status: "coming",
+    title: "Strangers in the Graph Are Mostly Namesakes",
+    teaser: "When two Marvel pages read alike but the link network keeps them apart, is it a shared story or a shared name? Mostly a name: Frost and Frost, Kane and Kane. Mask the names, though, and linked pages still read far more alike than chance.",
+    status: "live",
+    href: "weeks/week6.html",
+    course: "https://sunelehmann.com/socialgraphs2026-web/weeks/week6.html",
   },
   {
     n: 7,

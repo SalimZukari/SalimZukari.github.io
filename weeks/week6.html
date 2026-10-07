@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Week 6: Strangers in the Graph Are Mostly Namesakes — Social Graphs Group Site</title>
+  <meta name="description" content="TF-IDF on the 303 Marvel Wikipedia pages: when two pages read alike but the link network keeps them apart, is it a shared story or a shared name? Network distance, a node-label permutation null, three definitions of a name, and the text underneath." />
+  <link rel="icon" href="data:," />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Bangers&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="../src/css/styles.css" />
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+
+  <nav class="site-nav" aria-label="Section navigation">
+    <div class="container">
+      <a href="#top" class="brand">MARVEL<span class="dot">•</span>TWINS</a>
+      <button class="btn btn-ghost nav-toggle" id="nav-toggle" aria-expanded="false" aria-controls="nav-links">☰ Menu</button>
+      <div class="nav-links" id="nav-links">
+        <a href="#hook">Hook</a>
+        <a href="#setup">Two distances</a>
+        <a href="#hero">The figure</a>
+        <a href="#robust">Robustness</a>
+        <a href="#text-wins">The text wins</a>
+        <a href="#conclusions">Conclusions</a>
+        <a href="#toy">Toy</a>
+      </div>
+    </div>
+  </nav>
+
+  <main id="main">
+    <div id="load-status" class="container"></div>
+
+    <div id="app" hidden>
+      <div class="container" style="padding-top:50px" id="top">
+        <span class="section-kicker">Week 6 · NLP II · Names or meaning?</span>
+        <h1 class="section-title" style="font-size:clamp(2rem,5vw,3rem)">Strangers in the graph are mostly namesakes</h1>
+        <div class="post-meta">
+          <a class="badge" href="https://sunelehmann.com/socialgraphs2026-web/weeks/week6.html" target="_blank" rel="noopener">Exercise 6.11 — Go nuts with your LLM ↗</a>
+          <a class="badge" href="https://sunelehmann.com/socialgraphs2026-web/weeks/week6.html" target="_blank" rel="noopener">Course page ↗</a>
+          <a class="badge" href="week6/week6_gonuts.ipynb">Notebook ↗</a>
+          <a class="badge" href="week6/week6_gonuts.md">Write-up ↗</a>
+        </div>
+        <p class="section-lede">
+          TF-IDF is supposed to reward rare words that two pages share. A surname is about as rare and as shared as a
+          word gets. So when two Marvel pages read alike but the link network keeps them apart, we wanted to know which
+          it usually is: a shared story that nobody linked, or a shared name.
+        </p>
+
+        <div class="story-grid" style="margin-bottom:10px">
+          <div class="story-card"><h3>What we asked</h3><p id="wk6-asked"></p></div>
+          <div class="story-card"><h3>What we did</h3><p id="wk6-did"></p></div>
+          <div class="story-card"><h3>What we found</h3><p id="wk6-found"></p></div>
+          <div class="story-card"><h3>What surprised us</h3><p id="wk6-surprised"></p></div>
+        </div>
+        <p class="w4-lede-note" id="wk6-checklist"></p>
+        <p class="w4-lede-note" id="wk6-corpusnote"></p>
+      </div>
+
+      <!-- 1. HOOK -->
+      <section id="hook">
+        <div class="container">
+          <span class="section-kicker">1 · The hook</span>
+          <h2 class="section-title">Storm's closest page is the Human Torch</h2>
+          <p class="section-lede" id="hook-lede"></p>
+          <div class="chart-wrap">
+            <div id="hook-chart" class="w4-svg" role="img" aria-label="Horizontal stacked bar: the TF-IDF cosine between Storm and the Human Torch split into the contribution of each shared word. One segment, the word storm, takes most of the bar. Exact values are in the readout below."></div>
+            <p class="w4-readout" id="hook-readout" aria-live="polite">Hover, tap or tab to a segment to read its contribution.</p>
+            <p class="chart-caption" id="hook-caption"></p>
+          </div>
+          <div class="w6-quotes" id="hook-quotes"></div>
+          <p class="section-lede" style="margin-top:16px" id="hook-question"></p>
+        </div>
+      </section>
+
+      <!-- 2. SETUP -->
+      <section id="setup">
+        <div class="container">
+          <span class="section-kicker">2 · Two distances on the same pairs</span>
+          <h2 class="section-title">Close in text, far in the graph</h2>
+          <p class="section-lede" id="setup-lede"></p>
+          <div class="w4-stats" id="setup-stats"></div>
+          <div class="callout" id="setup-rules" style="margin-top:18px"></div>
+        </div>
+      </section>
+
+      <!-- 3. HERO -->
+      <section id="hero">
+        <div class="container">
+          <span class="section-kicker">3 · The figure</span>
+          <h2 class="section-title">Take the names away and watch who falls</h2>
+          <p class="section-lede" id="hero-lede"></p>
+          <div class="chart-wrap">
+            <div class="w5-controls">
+              <div class="w4-controls" role="group" aria-label="Names in the cosine" id="hero-mode"><span class="w5-ctl">Names</span></div>
+              <div class="w4-controls" role="group" aria-label="Definition of a name" id="hero-def"><span class="w5-ctl">A name is</span></div>
+              <div class="w4-controls">
+                <label for="hero-select" class="w5-ctl" style="min-width:auto">Find a pair</label>
+                <select id="hero-select" class="w5-select"></select>
+              </div>
+            </div>
+            <div class="w4-legend" id="hero-legend"></div>
+            <div id="hero-chart" class="w4-svg" role="img" aria-label="Two stacked charts sharing a horizontal axis of network distance on the undirected Week 1 graph: 1, 2, 3, 4, 5 or more, and unreachable. Upper: one dot per pair of pages that are each other's or one page's closest TF-IDF neighbour, at its cosine, coloured by the share of the cosine that comes from name words. The buttons switch between cosines with names in and with names masked; the far pairs move. Lower: the mean cosine of all 45,753 pairs at each distance divided by its permutation-null mean, for names in and names masked, over the middle 95 percent of 1,000 node-label shuffles. Readouts below give the numbers."></div>
+            <p class="w4-readout" id="hero-readout" aria-live="polite">Hover, tap or tab to a dot (far pairs are in the tab order), or pick a pair above.</p>
+            <p class="w4-readout" id="hero-null-readout" aria-live="polite"></p>
+            <p class="chart-caption" id="hero-caption"></p>
+          </div>
+          <h3 style="margin-top:28px">The verdict</h3>
+          <div class="post-body" id="hero-verdict"></div>
+          <h3 style="margin-top:22px">The null: does text track the graph only because of names?</h3>
+          <div class="post-body" id="hero-null"></div>
+        </div>
+      </section>
+
+      <!-- 4. ROBUSTNESS -->
+      <section id="robust">
+        <div class="container">
+          <span class="section-kicker">4 · Robustness</span>
+          <h2 class="section-title">There is no neutral list of names</h2>
+          <p class="section-lede" id="robust-lede"></p>
+          <div class="w4-table-wrap" id="robust-defs"></div>
+          <p class="chart-caption" id="robust-defs-caption"></p>
+          <p class="section-lede" style="margin-top:16px" id="robust-defs-text"></p>
+          <h3 style="margin-top:26px">Other representations, kept to one table</h3>
+          <div class="w4-table-wrap" id="robust-reps"></div>
+          <p class="chart-caption" id="robust-reps-caption"></p>
+          <p class="section-lede" style="margin-top:16px" id="robust-reps-text"></p>
+        </div>
+      </section>
+
+      <!-- 5. THE TEXT WINS -->
+      <section id="text-wins">
+        <div class="container">
+          <span class="section-kicker">5 · Inspect the text underneath</span>
+          <h2 class="section-title">Where the code and the text disagreed</h2>
+          <p class="section-lede" id="honesty-lede"></p>
+          <div class="chart-wrap">
+            <div class="w4-table-wrap" id="honesty-table"></div>
+            <p class="chart-caption" id="honesty-caption"></p>
+          </div>
+          <div id="honesty-pairs"></div>
+          <div class="callout" id="honesty-rule"></div>
+        </div>
+      </section>
+
+      <!-- 6. CONCLUSIONS -->
+      <section id="conclusions">
+        <div class="container">
+          <span class="section-kicker">What we can and can't conclude</span>
+          <h2 class="section-title">Limits, and the bottom line</h2>
+          <div class="post-body" id="concl-body"></div>
+
+          <h3 style="margin-top:30px">Grading an LLM</h3>
+          <p class="section-lede" id="llm-intro"></p>
+          <p class="llm-paragraph" id="llm-paragraph"></p>
+          <div id="llm-claims"></div>
+
+          <div class="callout" id="next-week"></div>
+
+          <details class="chart-summary" style="margin-top:18px">
+            <summary>Sanity checks: this pipeline vs our exercise notebook</summary>
+            <div class="w4-table-wrap" id="sanity-table" style="margin-top:10px"></div>
+          </details>
+          <details class="chart-summary">
+            <summary>Validation of our own code</summary>
+            <div class="post-body" id="validation-text" style="margin-top:10px"></div>
+          </details>
+          <p class="section-lede" style="margin-top:18px">
+            Full exercise: <a href="https://sunelehmann.com/socialgraphs2026-web/weeks/week6.html" target="_blank" rel="noopener">exercise 6.11 on the course page</a>
+            (openers 1 and 6, asked as one question). We built on the course's
+            <a href="https://sunelehmann.com/socialgraphs2026-web/weeks/week6.html" target="_blank" rel="noopener">Marvel lookalikes explorable (TF-IDF and cosine)</a> and
+            <a href="https://sunelehmann.com/socialgraphs2026-web/weeks/week6.html" target="_blank" rel="noopener">the Marvel map</a> on the Week 6 page,
+            and on the Goodies box's warning that scikit-learn's TF-IDF is not the page's.
+          </p>
+          <p class="chart-caption" id="wk6-meta"></p>
+        </div>
+      </section>
+
+      <!-- 7. TOY -->
+      <section id="toy">
+        <div class="container">
+          <span class="section-kicker">A toy, not a finding</span>
+          <h2 class="section-title">Why are these two pages close?</h2>
+          <p class="section-lede" id="toy-lede"></p>
+          <div class="chart-wrap w5-toy">
+            <div class="w4-controls">
+              <label for="toy-a">Character <select id="toy-a" class="w5-select"></select></label>
+              <label for="toy-b">and one of its closest pages <select id="toy-b" class="w5-select"></select></label>
+              <label class="sixdeg-toggle"><input type="checkbox" id="toy-mask" /> Mask names (title tokens)</label>
+            </div>
+            <p class="w4-readout" id="toy-status" aria-live="polite">The neighbour lists load when you first use the widget.</p>
+            <div id="toy-chart" class="w4-svg" role="img" aria-label="Horizontal stacked bar of the chosen pair's cosine split into its five largest word contributions plus the rest; name words are hatched. The readout above gives every value."></div>
+            <p class="chart-caption" id="toy-caption"></p>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <footer>
+    <div class="container">
+      <p>Built for the <strong>Social Graphs / Network Science</strong> course — Week 6 group exercise.</p>
+      <p>
+        Course exercise: <a href="https://sunelehmann.com/socialgraphs2026-web/weeks/week6.html" target="_blank" rel="noopener">Week 6 page</a> ·
+        Notebook: <a href="week6/week6_gonuts.ipynb">week6_gonuts.ipynb</a> ·
+        Data: <a href="https://sunelehmann.com/socialgraphs2026-web/data/" target="_blank" rel="noopener">course data page</a>
+      </p>
+      <p>Page text comes from Wikipedia via the course dataset. No official Marvel artwork, logos, or trademarks are used. All visual design is original.</p>
+    </div>
+  </footer>
+
+  <script src="https://cdn.jsdelivr.net/npm/d3@7/dist/d3.min.js"></script>
+  <script type="module" src="../src/js/week6.js"></script>
+  <script type="module">
+    import { initWeekNav } from "../src/js/weeknav.js";
+
+    const toggle = document.getElementById("nav-toggle");
+    const links = document.getElementById("nav-links");
+    toggle.addEventListener("click", () => {
+      const open = links.classList.toggle("open");
+      toggle.setAttribute("aria-expanded", String(open));
+    });
+    links.querySelectorAll("a").forEach((a) =>
+      a.addEventListener("click", () => {
+        links.classList.remove("open");
+        toggle.setAttribute("aria-expanded", "false");
+      })
+    );
+
+    initWeekNav(6);
+  </script>
+</body>
+</html>
