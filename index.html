@@ -40,6 +40,10 @@
       <div class="container">
         <span class="section-kicker">Social Graphs &amp; Interactions · DTU 02805</span>
         <h1>Our group's course site</h1>
+        <nav class="hero-net" id="hero-net" aria-label="Weekly posts">
+          <canvas aria-hidden="true"></canvas>
+          <ol class="hero-net-weeks"></ol>
+        </nav>
         <p class="hub-intro">
           We're a group in <a href="https://sunelehmann.com/socialgraphs2026-web/index.html" target="_blank" rel="noopener">Social Graphs and Interactions</a>,
           a network-science course. Every week we take the toolkit from that week's lecture and turn it loose on a
@@ -63,6 +67,7 @@
             <li><a href="weeks/week3.html">Week 3 — Who Holds the Marvel Universe Together?</a></li>
             <li><a href="weeks/week4.html">Week 4 — Solid Cores, Moving Borders</a></li>
             <li><a href="weeks/week5.html">Week 5 — Fame Buys Length, Not New Words</a></li>
+            <li><a href="weeks/week6.html">Week 6 — Strangers in the Graph Are Mostly Namesakes</a></li>
           </ul>
         </noscript>
       </div>
@@ -81,7 +86,9 @@
 
   <script type="module">
     import { renderWeekGrid } from "./src/js/hub.js";
+    import { initHubHero } from "./src/js/hub_hero.js";
     renderWeekGrid(document.getElementById("week-grid"));
+    initHubHero(document.getElementById("hero-net"));
   </script>
 </body>
 </html>

@@ -17,3 +17,6 @@ weeks/week4/figures/fig2_modularity_vs_nulls.png
 weeks/week4/figures/fig3_louvain_vs_infomap.png
 weeks/week4/figures/fig4_aristotle_link_communities.png
 weeks/week4/figures/fig5_alpha_sweep.png
+
+# Dev-time hero renders (scripts/hero_render.mjs)
+hero-renders/
