@@ -4,21 +4,27 @@
 //
 // Usage: node scripts/hero_render.mjs [--out DIR] [sheets] [checks] [perf] [poster] [page]
 //   (no task names = all of them; DIR defaults to hero-renders/, git-ignored)
-//   sheets  contact sheets: 24 evenly spaced idle frames (wide + tall) and
-//           12 entrance frames, with the DOM labels' boxes drawn in
+//   sheets  contact sheets: 24 evenly spaced idle frames (wide, 800px mid,
+//           tall), 12 entrance frames, the resting state every 2s, with the
+//           DOM labels drawn in; every node's idle path; the idle loop as a
+//           GIF (if ffmpeg is installed)
 //   checks  loop seam, entrance->idle join, frame-to-frame popping,
-//           nodes off canvas, nodes under labels, determinism
+//           nodes off canvas, nodes under labels, determinism, per variant
+//           at its largest and smallest stage; plus a geometry sweep over
+//           every stage size the CSS can produce (320-1400px viewports)
 //   perf    frame() script cost at 1x / 4x / 6x CPU throttle; real frame
 //           cadence of index.html in a headed window (opens briefly);
 //           whether the loop really stops off screen / in a hidden tab
 //   poster  the resting frame as a PNG
 //   page    screenshots of the real index.html: entrance, rest, hover, focus,
-//           unpublished hover, 390px, reduced motion, JavaScript off
+//           unpublished hover, 390px, 800px and 1000px windows, reduced
+//           motion, JavaScript off
 // Chromium: the one Playwright installs (npx playwright install chromium), or
 // set HERO_CHROME to a chrome executable.
 import { chromium } from "playwright";
 import { createServer } from "node:http";
-import { readFileSync, existsSync, mkdirSync, writeFileSync, readdirSync } from "node:fs";
+import { readFileSync, existsSync, mkdirSync, writeFileSync, readdirSync, rmSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { dirname, join, extname, resolve } from "node:path";
 
@@ -29,7 +35,23 @@ const OUT = resolve(ROOT, outIdx >= 0 ? args.splice(outIdx, 2)[1] : "hero-render
 const TASKS = args.length ? new Set(args) : new Set(["sheets", "checks", "perf", "poster", "page"]);
 mkdirSync(OUT, { recursive: true });
 
-const SIZES = { wide: [1140, 440], tall: [350, 560] };
+// Stage sizes (CSS px) checked pixel by pixel: each layout variant at the
+// largest and smallest stage it is used at, plus the 800px window.
+const SIZES = {
+  wide: [1140, 440], wide_min: [920, 355],
+  mid_max: [919, 355], mid_800: [743, 340], mid_min: [640, 340],
+  tall: [350, 560],
+};
+// Every stage .hero-net can have (styles.css), for the geometry sweep: the
+// container is the viewport minus 40px (and, in desktop-sized windows, a 17px
+// scrollbar), at most
+// 1140; the height is clamp(340px, (100vw - 40px) * 0.386, 440px), 560 under 700px.
+const STAGES = [];
+for (let vw = 320; vw <= 1400; vw += 10) for (const sb of vw < 500 ? [0] : [0, 17]) {
+  const W = Math.min(1140, vw - 40 - sb);
+  const H = vw <= 700 ? 560 : Math.round(Math.min(440, Math.max(340, (vw - 40) * 0.386)));
+  STAGES.push([W, H]);
+}
 
 const HARNESS = `<!doctype html><html><head><meta charset="utf-8">
 <style>body{margin:0;background:#0a0d16}</style></head><body>
@@ -155,11 +177,70 @@ if (TASKS.has("sheets")) {
   const { ENTRANCE, LOOP } = await page.evaluate(() => ({ ENTRANCE: window.H.ENTRANCE, LOOP: window.H.LOOP }));
   const idle = Array.from({ length: 24 }, (_, k) => ENTRANCE + (k * LOOP) / 24);
   const entrance = Array.from({ length: 12 }, (_, k) => (k * ENTRANCE) / 11);
+  const every2s = Array.from({ length: LOOP / 2 + 1 }, (_, k) => ENTRANCE + 2 * k);
   report.sheets = [
     savePng("contact_idle_wide.png", await sheet("wide", idle, 4, 0.5)),
+    savePng("contact_idle_mid_800.png", await sheet("mid_800", idle, 4, 0.6)),
     savePng("contact_idle_tall.png", await sheet("tall", idle, 8, 0.6)),
     savePng("contact_entrance_wide.png", await sheet("wide", entrance, 3, 0.5)),
+    savePng("contact_rest_every2s_wide.png", await sheet("wide", every2s, 1, 1)),
   ];
+
+  // Where every node goes over one idle loop: its path drawn over the
+  // resting frame, at 2x, so the size of the wander is measurable by eye.
+  report.sheets.push(savePng("idle_paths_wide.png", await page.evaluate(({ W, Hh }) => {
+    const Z = 2;
+    const { ENTRANCE: E, LOOP: L, frame, positions } = window.H;
+    const { c: base, ctx: bx, scene: s1 } = window.mk(W, Hh, Z);
+    frame(bx, s1, E, -1);
+    const c2 = document.createElement("canvas"); c2.width = W * Z; c2.height = Hh * Z;
+    const g = c2.getContext("2d");
+    g.fillStyle = "#0a0d16"; g.fillRect(0, 0, c2.width, c2.height);
+    g.globalAlpha = 0.45; g.drawImage(base, 0, 0); g.globalAlpha = 1;
+    const paths = s1.nodes.map(() => []);
+    for (let t = E; t <= E + L + 1e-9; t += 1 / 30) positions(s1, t).forEach((p, i) => paths[i].push(p));
+    g.strokeStyle = "rgba(255,213,74,0.9)"; g.lineWidth = 1.2;
+    let maxDisp = 0, sum = 0;
+    paths.forEach((pts, i) => {
+      g.beginPath();
+      pts.forEach(([x, y], k) => {
+        k ? g.lineTo(x * Z, y * Z) : g.moveTo(x * Z, y * Z);
+        const d = Math.hypot(x - s1.nodes[i].x, y - s1.nodes[i].y);
+        if (d > maxDisp) maxDisp = d;
+      });
+      g.stroke();
+      sum += Math.max(...pts.map(([x, y]) => Math.hypot(x - s1.nodes[i].x, y - s1.nodes[i].y)));
+    });
+    g.fillStyle = "#e8ecf5"; g.font = "22px 'Courier New'";
+    g.fillText(`node paths over one ${L}s loop, ${Z}x; max excursion ${maxDisp.toFixed(1)}px, mean ${(sum / paths.length).toFixed(1)}px`, 16, 30);
+    return c2.toDataURL("image/png");
+  }, { W: SIZES.wide[0], Hh: SIZES.wide[1] })));
+
+  // The idle loop as a GIF (dev-only ffmpeg; skipped if it isn't installed).
+  const ff = spawnSync("ffmpeg", ["-version"]);
+  if (!ff.error && ff.status === 0) {
+    const dir = join(OUT, "_gif_frames");
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(dir, { recursive: true });
+    const FPS = 15, SCALE = 0.75;
+    for (let k = 0; k < LOOP * FPS; k++) {
+      const url = await page.evaluate(({ W, Hh, t, SCALE }) => {
+        window.__gif = window.__gif || window.mk(Math.round(W), Math.round(Hh), SCALE);
+        const { c, ctx, scene } = window.__gif;
+        window.H.frame(ctx, scene, t, -1);
+        const o = document.createElement("canvas"); o.width = c.width; o.height = c.height;
+        const g = o.getContext("2d"); g.fillStyle = "#0a0d16"; g.fillRect(0, 0, o.width, o.height); g.drawImage(c, 0, 0);
+        return o.toDataURL("image/png");
+      }, { W: SIZES.wide[0], Hh: SIZES.wide[1], t: ENTRANCE + k / FPS, SCALE });
+      writeFileSync(join(dir, `f${String(k).padStart(4, "0")}.png`), Buffer.from(url.split(",")[1], "base64"));
+    }
+    const gif = join(OUT, "idle_loop_wide.gif");
+    const r = spawnSync("ffmpeg", ["-y", "-loglevel", "error", "-framerate", String(FPS), "-i", join(dir, "f%04d.png"),
+      "-filter_complex", "[0]split[a][b];[a]palettegen=max_colors=96[p];[b][p]paletteuse=dither=bayer:bayer_scale=4", "-loop", "0", gif]);
+    rmSync(dir, { recursive: true, force: true });
+    if (r.status === 0) report.sheets.push(gif);
+    else report.gifError = String(r.stderr);
+  }
   await page.close();
 }
 
@@ -168,8 +249,7 @@ if (TASKS.has("checks")) {
   const page = await harness();
   report.checks = await page.evaluate((SIZES) => {
     const out = {};
-    for (const kind of ["wide", "tall"]) {
-      const [W, Hh] = SIZES[kind];
+    for (const [name, [W, Hh]] of Object.entries(SIZES)) {
       const { c, ctx, scene } = window.mk(W, Hh, 1);
       const { ENTRANCE: E, LOOP: L, frame, positions } = window.H;
       // compare what a viewer sees: the frame over the opaque page background
@@ -247,10 +327,43 @@ if (TASKS.has("checks")) {
       }
       r.labelLabelOverlaps = overlap;
       r.nodeCount = { ambient: scene.nodes.length, weeks: scene.anchors.length, restingEdges: scene.edges.filter((e) => e.rest).length, allEdges: scene.edges.length };
-      out[kind] = r;
+      out[name] = { size: [W, Hh], variant: scene.kind, ...r };
     }
     return out;
   }, SIZES);
+
+  // Geometry at every stage the CSS can produce (no pixels): label overlaps,
+  // labels outside the stage, nodes under labels or off the stage at any
+  // moment of the entrance or the idle loop (sampled at 20 fps).
+  report.checks.sweep = await page.evaluate((STAGES) => {
+    const { ENTRANCE: E, LOOP: L, positions } = window.H;
+    const fails = [];
+    const byVariant = {};
+    for (const [W, Hh] of STAGES) {
+      const { scene } = window.mk(W, Hh, 1);
+      byVariant[scene.kind] = byVariant[scene.kind] || [W, W];
+      byVariant[scene.kind] = [Math.min(byVariant[scene.kind][0], W), Math.max(byVariant[scene.kind][1], W)];
+      const boxes = window.labelBoxes(scene);
+      const bad = { under: 0, off: 0, overlap: 0, labelOut: 0 };
+      for (let a = 0; a < boxes.length; a++) {
+        const A = boxes[a];
+        if (A.x0 < 0 || A.x1 > W || A.y0 < 0 || A.y1 > Hh) bad.labelOut++;
+        for (let b = a + 1; b < boxes.length; b++) {
+          const B = boxes[b];
+          if (A.x0 < B.x1 && B.x0 < A.x1 && A.y0 < B.y1 && B.y0 < A.y1) bad.overlap++;
+        }
+      }
+      for (let t = 0; t <= E + L; t += 1 / 20) {
+        positions(scene, t).forEach(([x, y], i) => {
+          const rr = scene.nodes[i].r;
+          if (x - rr < 0 || y - rr < 0 || x + rr > W || y + rr > Hh) bad.off++;
+          if (t >= E) for (const b of boxes) if (x + rr > b.x0 && x - rr < b.x1 && y + rr > b.y0 && y - rr < b.y1) bad.under++;
+        });
+      }
+      if (bad.under || bad.off || bad.overlap || bad.labelOut) fails.push({ W, Hh, variant: scene.kind, ...bad });
+    }
+    return { stages: STAGES.length, widthRangeByVariant: byVariant, fails };
+  }, STAGES);
   await page.close();
 }
 
@@ -280,7 +393,7 @@ if (TASKS.has("perf")) {
   report.perf = { frameScriptMs: {} };
   for (const rate of [1, 4, 6]) {
     await cdp.send("Emulation.setCPUThrottlingRate", { rate });
-    report.perf.frameScriptMs[`cpu_x${rate}`] = { wide_dpr2: await time("wide", 2), tall_dpr2: await time("tall", 2) };
+    report.perf.frameScriptMs[`cpu_x${rate}`] = { wide_dpr2: await time("wide", 2), mid800_dpr2: await time("mid_800", 2), tall_dpr2: await time("tall", 2) };
   }
   await page.close();
 
@@ -290,8 +403,8 @@ if (TASKS.has("perf")) {
     const s = [...g].sort((x, y) => x - y);
     return { frames: g.length, medianMs: +s[s.length >> 1].toFixed(1), p95Ms: +s[Math.floor(s.length * 0.95)].toFixed(1), slowOver20ms: g.filter((v) => v > 20).length };
   };
-  for (const [dpr, rate] of [[1, 1], [1.5, 1], [2, 1], [1.5, 4], [2, 6]]) {
-    const ctx = await headed.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: dpr });
+  for (const [dpr, rate, vw = 1280] of [[1, 1], [1.5, 1], [2, 1], [2, 1, 800], [1.5, 4], [2, 6]]) {
+    const ctx = await headed.newContext({ viewport: { width: vw, height: 900 }, deviceScaleFactor: dpr });
     await ctx.addInitScript(() => {
       window.__g = []; let last = 0;
       const raf = window.requestAnimationFrame.bind(window);
@@ -318,7 +431,7 @@ if (TASKS.has("perf")) {
     await p.evaluate(() => { window.__g = []; });
     await p.waitForTimeout(5000);
     const idle = stats(await p.evaluate(() => window.__g));
-    cadence[`dpr${dpr}_cpu_x${rate}`] = { blankPage: blank, entrance, idle };
+    cadence[`vw${vw}_dpr${dpr}_cpu_x${rate}`] = { blankPage: blank, entrance, idle };
     if (dpr === 1.5 && rate === 1) {
       const heroRafPerSec = async (ms) => {
         const a = await p.evaluate(() => window.__raf);
@@ -432,6 +545,45 @@ if (TASKS.has("page")) {
   await shoot(mp, "page_390_focus_week6.png");
   report.mobileNoHorizontalScroll = await mp.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth);
   await m.close();
+
+  // half-screen laptop windows: 800 and 1000px
+  report.halfWindows = {};
+  for (const vw of [800, 1000]) {
+    const hc = await browser.newContext({ viewport: { width: vw, height: 900 }, deviceScaleFactor: 1.5 });
+    const hp = await hc.newPage();
+    await hp.clock.install({ time: 0 });
+    await hp.clock.pauseAt(1000);
+    await hp.goto(`${BASE}/index.html`);
+    await hp.waitForSelector(".hero-net.is-ready");
+    await hp.evaluate(() => document.fonts.ready);
+    await hp.waitForTimeout(300);
+    await hp.clock.runFor(17);
+    await hp.clock.runFor(1400);
+    await shoot(hp, `page_${vw}_entrance_1_4s.png`);
+    await hp.clock.runFor(4600);
+    await shoot(hp, `page_${vw}_rest.png`);
+    await hp.clock.runFor(2000);
+    await shoot(hp, `page_${vw}_rest_plus2s.png`);
+    await hp.hover(".hero-week.is-live >> nth=1");
+    await hp.clock.runFor(200);
+    await shoot(hp, `page_${vw}_hover_week2.png`);
+    await hp.mouse.move(2, 2);
+    // the labels as the browser lays them out: inside the hero, not touching
+    report.halfWindows[vw] = await hp.evaluate(() => {
+      const root = document.querySelector(".hero-net").getBoundingClientRect();
+      const r = [...document.querySelectorAll(".hero-week-num")].map((e) => e.getBoundingClientRect());
+      let overlaps = 0;
+      for (let a = 0; a < r.length; a++) for (let b = a + 1; b < r.length; b++)
+        if (r[a].left < r[b].right && r[b].left < r[a].right && r[a].top < r[b].bottom && r[b].top < r[a].bottom) overlaps++;
+      return {
+        stage: [Math.round(root.width), Math.round(root.height)],
+        labelOverlaps: overlaps,
+        labelsInsideHero: r.every((q) => q.left >= root.left && q.right <= root.right && q.top >= root.top && q.bottom <= root.bottom),
+        noHorizontalScroll: document.documentElement.scrollWidth <= window.innerWidth,
+      };
+    });
+    await hc.close();
+  }
 
   // reduced motion: one still frame, no loop
   const r = await browser.newContext({ viewport: { width: 1280, height: 900 }, deviceScaleFactor: 1.5, reducedMotion: "reduce" });

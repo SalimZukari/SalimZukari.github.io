@@ -4,10 +4,11 @@
 //   - degree: undirectedDegree per character (node size in the hero)
 //   - edges:  the real undirected edge list, as index pairs
 //   - mutual: 1 where both pages link to each other (the edges drawn at rest)
-//   - variants.wide / variants.tall: a seeded force-directed layout of the
-//     full edge list for a landscape and a portrait hero, plus one slot per
-//     week in the manifest, placed in a gap inside the network, with its label
-//     side and the ambient nodes it is tethered to.
+//   - variants.wide / .mid / .tall: a seeded force-directed layout of the
+//     full edge list for a landscape, a narrower landscape (half-screen
+//     laptop windows) and a portrait hero, plus one slot per week in the
+//     manifest, placed in a gap inside the network, with its label side and
+//     the ambient nodes it is tethered to.
 // Deterministic (seeded PRNG, fixed iteration count): re-running it on
 // unchanged inputs writes an identical file.
 //
@@ -27,16 +28,29 @@ const ITERATIONS = 700;
 const GRAVITY = 1.2;
 const CORNER_FILL = 0.85;  // 0 = elliptical outline, 1 = fill the box corners
 const TETHERS = 3;          // ambient nodes each week node connects to
-// Design sizes (CSS px) the slots are placed and cleared at. They must match
-// the hero's stage sizes in styles.css (.hero-net) closely enough that the
-// label boxes stay clear; the hero keeps the same padding rule (PAD_FRAC).
-const DESIGN = { wide: [1140, 440], tall: [350, 560] };
+// One variant per hero shape. aspect: the box the force layout spreads into.
+// clear: the smallest stage (CSS px) the variant is used at. Slots are placed
+// and cleared there, because the labels are fixed-size text while the network
+// scales with the stage, so the smallest stage is the tightest and every
+// larger one only adds room. minWidth: the hero uses the widest landscape
+// variant whose minWidth the stage reaches (portrait stages, W/H < 1.2, use
+// tall). Stage sizes follow .hero-net in styles.css: the container width
+// (viewport minus 40px, minus a scrollbar if any, max 1140) by
+// clamp(340px, (100vw - 40px) * 0.386, 440px), or 560px tall under 700px.
+const VARIANTS = {
+  wide: { aspect: 1140 / 440, clear: [920, 355], minWidth: 920, xs: [0.07, 0.93], seed: 20261011 },
+  mid: { aspect: 780 / 340, clear: [640, 340], minWidth: 0, xs: [0.08, 0.9], seed: 20261013 },
+  tall: { aspect: 350 / 560, clear: [300, 560], seed: 20261012 },
+};
 const PAD_FRAC = 0.04;
 // Kept clear of ambient nodes around each week node: a disc, plus the box its
 // "WEEK 0N" label occupies above or below it.
 const DISC_PX = 30;
 const LABEL_OFFSET_PX = 32, LABEL_HALF_H_PX = 9, NODE_MARGIN_PX = 5;
-const LABEL_HALF_W_PX = { wide: 72, tall: 68 };
+// Label half-width: Courier at 0.72rem (11.52px, 0.6em advance) plus 2px
+// letter-spacing per character; coming weeks read "WEEK 07 · SOON".
+const labelHalfW = (w) => (`WEEK 00${w.status === "live" ? "" : " · SOON"}`.length * (0.6 * 11.52 + 2)) / 2 + 4;
+const WEEKS_SORTED = [...WEEKS].sort((a, b) => a.n - b.n);
 
 function mulberry32(seed) {
   return function () {
@@ -147,17 +161,23 @@ function normalise(x, y) {
 // fewest ambient nodes — a natural gap in the network — while staying
 // surrounded by it, and not lining up with its neighbour.
 function placeSlots(kind, pos, count) {
-  const [W, H] = DESIGN[kind];
+  const [W, H] = VARIANTS[kind].clear;
   const pad = Math.min(W, H) * PAD_FRAC;
   const px = pos.map(([x, y]) => [pad + x * (W - 2 * pad), pad + y * (H - 2 * pad)]);
-  const hw = LABEL_HALF_W_PX[kind] + NODE_MARGIN_PX, hh = LABEL_HALF_H_PX + NODE_MARGIN_PX;
+  const hh = LABEL_HALF_H_PX + NODE_MARGIN_PX;
   const slots = [];
   const taken = [];
   for (let i = 0; i < count; i++) {
+    const hw = labelHalfW(WEEKS_SORTED[i]) + NODE_MARGIN_PX;
     let xs, ys;
-    if (kind === "wide") {
+    if (kind !== "tall") {
+      // evenly spaced in week order, each free to shift a little sideways
+      // into a better gap, never past its neighbour (Tab order = left to right)
+      const [x0, x1] = VARIANTS[kind].xs;
       const f = count === 1 ? 0.5 : i / (count - 1);
-      xs = [0.07 + 0.86 * f];
+      const nominal = x0 + (x1 - x0) * f;
+      const minX = i ? slots[i - 1].x + 0.04 : 0;
+      xs = range(nominal - 0.02, nominal + 0.02, 0.01).filter((x) => x >= minX);
       ys = range(0.16, 0.84, 0.01);
     } else {
       const rows = Math.ceil(count / 2), r = Math.floor(i / 2), c = i % 2;
@@ -179,11 +199,12 @@ function placeSlots(kind, pos, count) {
         else if (d < 110) ring++;
       }
       const prev = slots[i - 1];
-      const flat = kind === "wide" && prev && Math.abs(sy - prev.y) < 0.12 ? 4 : 0;
+      const flat = kind !== "tall" && prev && Math.abs(sy - prev.y) < 0.12 ? 4 : 0;
       // must sit inside the network: a thin neighbourhood costs heavily
       const cost = hit * 3 - ring + flat + Math.max(0, 12 - ring) * 4;
       if (!best || cost < best.cost) best = { x: sx, y: sy, side, cost };
     }
+    if (!best) throw new Error(`no room for week slot ${i + 1} in the ${kind} layout`);
     slots.push(best);
     const bx = pad + best.x * (W - 2 * pad), by = pad + best.y * (H - 2 * pad);
     taken.push(...boxesOf(bx, by, by + best.side * LABEL_OFFSET_PX, hw, hh));
@@ -208,7 +229,7 @@ function range(a, b, step) {
 // the design size) so labels never sit on a node, then tether each slot to
 // its nearest ambient nodes.
 function placeWeeks(kind, pos, slots) {
-  const [W, H] = DESIGN[kind];
+  const [W, H] = VARIANTS[kind].clear;
   const pad = Math.min(W, H) * PAD_FRAC;
   const toPx = ([x, y]) => [pad + x * (W - 2 * pad), pad + y * (H - 2 * pad)];
   const fromPx = ([x, y]) => [
@@ -216,9 +237,10 @@ function placeWeeks(kind, pos, slots) {
     Math.min(0.99, Math.max(0.01, (y - pad) / (H - 2 * pad))),
   ];
   const disc = DISC_PX + NODE_MARGIN_PX;
-  const hw = LABEL_HALF_W_PX[kind] + NODE_MARGIN_PX, hh = LABEL_HALF_H_PX + NODE_MARGIN_PX;
+  const hh = LABEL_HALF_H_PX + NODE_MARGIN_PX;
   for (let pass = 0; pass < 4; pass++) {
-    for (const [sx, sy, side] of slots) {
+    for (const [k, [sx, sy, side]] of slots.entries()) {
+      const hw = labelHalfW(WEEKS_SORTED[k]) + NODE_MARGIN_PX;
       const [ax, ay] = toPx([sx, sy]);
       const ly = ay + side * LABEL_OFFSET_PX;
       for (const p of pos) {
@@ -256,11 +278,11 @@ function placeWeeks(kind, pos, slots) {
 
 const round = (v) => Math.round(v * 10000) / 10000;
 
-function variant(kind, seed) {
-  const [W, H] = DESIGN[kind];
-  const pos = forceLayout(W / H, seed);
+function variant(kind) {
+  const { aspect, clear, minWidth, seed } = VARIANTS[kind];
+  const pos = forceLayout(aspect, seed);
   const weeks = placeWeeks(kind, pos, placeSlots(kind, pos, WEEKS.length));
-  return { design: [W, H], pos: pos.map(([x, y]) => [round(x), round(y)]), weeks };
+  return { design: clear, ...(minWidth !== undefined && { minWidth }), pos: pos.map(([x, y]) => [round(x), round(y)]), weeks };
 }
 
 const out = {
@@ -277,8 +299,9 @@ const out = {
   edges,
   mutual,
   variants: {
-    wide: variant("wide", 20261011),
-    tall: variant("tall", 20261012),
+    wide: variant("wide"),
+    mid: variant("mid"),
+    tall: variant("tall"),
   },
 };
 writeFileSync(OUT, JSON.stringify(out));

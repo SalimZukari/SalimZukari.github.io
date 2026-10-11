@@ -12,13 +12,18 @@
 // The entrance ends exactly on the idle picture (its offsets ease to zero
 // with zero slope), so there is no cut between them.
 //
-// Cheap by construction: edges are never stroked per frame (re-stroking
-// hundreds of antialiased lines was measured to drop frames on an integrated
-// GPU). The network's geometry only breathes as a whole (a slow scale about
-// the centre), so the edges and nodes are pre-rendered into a few layers at
-// their formed positions and each frame is a handful of blits, each edge
-// layer's opacity breathing on its own phase. Only the moving parts — nodes
-// while they gather, tethers, week nodes, a hover highlight — draw live.
+// Idle motion, all on integer harmonics of LOOP so the loop closes:
+//   - every node wanders a few px around its place (its own seeded path),
+//   - a slow wave rolls left to right through the whole field,
+//   - the network swells and settles about its centre,
+//   - edge groups and node brightness breathe on offset phases.
+// The structure stays put: a node's wander is capped so it never reaches a
+// week label, a week node or the frame edge.
+//
+// Cost: nodes are sprite blits and the resting edges are stroked live, in a
+// dozen batched paths (one per opacity bucket) — measured to hold the
+// display rate; see scripts/hero_render.mjs perf. The full edge list, which
+// only flashes once in the entrance, stays a pre-rendered layer.
 //
 // The same module is imported by the live hero (src/js/hub_hero.js) and by
 // the dev-time Playwright renders (scripts/hero_render.mjs).
@@ -35,13 +40,23 @@ const rgba = (c, a) => `rgba(${c},${a})`;
 
 const EDGE_ALPHA = 0.26;   // resting edge opacity (before length fade)
 const SWEEP_ALPHA = 0.12;  // the full edge list, flashed once in the entrance
-const BREATH = 0.004;      // whole-network scale amplitude while idle
+const BREATH = 0.012;      // whole-network swell (fraction of the distance to the centre)
+const WANDER = 5;          // px: each node's own wander, per axis
+const WAVE = 3.5;          // px: the travelling wave, per axis
+const TWINKLE = 0.3;       // node brightness swing (fraction of its opacity)
+const BOB = 2;             // px: week node bob
 // Entrance beats, as fractions of ENTRANCE: nodes gather by GATHER_END; the
 // full edge list then flashes in and thins out to the resting edges.
 const GATHER_END = 0.7;
-// Edge layers: each breathes on an integer harmonic of the loop, so the loop
-// closes; phases are spread so the field never pulses in unison.
+// Edge groups: each breathes on an integer harmonic of the loop, phases
+// spread so the field never pulses in unison.
 const GROUPS = [{ f: 1, ph: 0 }, { f: 1, ph: TAU / 3 }, { f: 2, ph: (2 * TAU) / 3 }];
+const LEN_LEVELS = [0.4, 0.7, 1];
+// What a node's wander keeps clear of around each week node: the drawn node
+// (plus its bob) and the DOM label above/below it (.hero-week-num: 2px off
+// the 44px hit circle, 13px tall, 3px hover lift).
+const KEEP_DISC = 26, LABEL_NEAR = 21, LABEL_FAR = 41;
+const labelHalfW = (w) => (`WEEK 00${w.status === "live" ? "" : " · SOON"}`.length * (0.6 * 11.52 + 2)) / 2 + 3;
 
 const clamp01 = (x) => (x <= 0 ? 0 : x >= 1 ? 1 : x);
 const smoother = (x) => { x = clamp01(x); return x * x * x * (x * (6 * x - 15) + 10); };
@@ -61,8 +76,12 @@ function makeCanvas(w, h) {
     : Object.assign(document.createElement("canvas"), { width: w, height: h });
 }
 
-export function pickVariant(W, H) {
-  return W / H < 1.2 ? "tall" : "wide";
+// Portrait stages use "tall"; landscape ones the widest variant whose
+// minWidth the stage reaches (the layout file says where each one starts).
+export function pickVariant(layout, W, H) {
+  if (W / H < 1.2) return "tall";
+  const { wide, mid } = layout.variants;
+  return !mid || W >= wide.minWidth ? "wide" : "mid";
 }
 
 // Builds everything frame() needs for a W x H (CSS px) canvas drawn at dpr.
@@ -70,13 +89,14 @@ export function pickVariant(W, H) {
 // nothing is hardcoded here. Returns null if the layout has fewer slots than
 // weeks.
 export function createScene(layout, weeks, W, H, dpr = 1) {
-  const kind = pickVariant(W, H);
+  const kind = pickVariant(layout, W, H);
   const v = layout.variants[kind];
   if (v.weeks.length < weeks.length) return null;
   const pad = Math.min(W, H) * layout.padFrac;
   const sc = Math.max(0.8, Math.min(1.1, Math.min(W, H) / 440));
   const toPx = (x, y) => [pad + x * (W - 2 * pad), pad + y * (H - 2 * pad)];
   const rand = mulberry32(0x5eed);
+  const cx = W / 2, cy = H / 2;
 
   const nodes = v.pos.map(([nx, ny], i) => {
     const [x, y] = toPx(nx, ny);
@@ -95,7 +115,7 @@ export function createScene(layout, weeks, W, H, dpr = 1) {
   const anchors = weeks.map((w, i) => {
     const slot = v.weeks[i];
     const [x, y] = toPx(slot.x, slot.y);
-    return { x, y, label: slot.label, tethers: slot.tethers, live: w.status === "live", ph: rand() * TAU };
+    return { x, y, label: slot.label, tethers: slot.tethers, live: w.status === "live", ph: rand() * TAU, hw: labelHalfW(w) };
   });
 
   // Long edges are drawn fainter than short ones, so local structure reads
@@ -109,6 +129,36 @@ export function createScene(layout, weeks, W, H, dpr = 1) {
 
   const incident = nodes.map(() => []);
   edges.forEach((e, k) => { incident[e.a].push(k); incident[e.b].push(k); });
+
+  // Resting edges batched by (breathing group, length-fade level), so frame()
+  // strokes a dozen paths, not hundreds.
+  const restBatches = [];
+  GROUPS.forEach((_, g) => LEN_LEVELS.forEach((lv) => {
+    const list = edges.filter((ed) => ed.rest && ed.group === g &&
+      LEN_LEVELS.reduce((m, l) => (Math.abs(l - ed.len) < Math.abs(m - ed.len) ? l : m)) === lv);
+    if (list.length) restBatches.push({ g, alpha: EDGE_ALPHA * lv, ends: list.map((ed) => [ed.a, ed.b]) });
+  }));
+
+  // Idle motion parameters, seeded per node. Wander: per axis, a main
+  // harmonic (1 or 2 cycles per loop) and a faint 3rd for an irregular path.
+  // room: how far the node may move before it would touch a week node, a
+  // week label or the frame edge; its whole motion is scaled down to fit.
+  for (const n of nodes) {
+    n.mx = [1 + Math.floor(rand() * 2), rand() * TAU, rand() * TAU];
+    n.my = [1 + Math.floor(rand() * 2), rand() * TAU, rand() * TAU];
+    n.tw = [1 + Math.floor(rand() * 3), rand() * TAU];
+    let room = Math.min(n.x - n.r, W - n.x - n.r, n.y - n.r, H - n.y - n.r) - 1;
+    for (const an of anchors) {
+      room = Math.min(room, Math.hypot(n.x - an.x, n.y - an.y) - KEEP_DISC - n.r);
+      const y0 = an.label === "up" ? an.y - LABEL_FAR : an.y + LABEL_NEAR;
+      const ddx = Math.max(an.x - an.hw - n.x, 0, n.x - (an.x + an.hw));
+      const ddy = Math.max(y0 - n.y, 0, n.y - (y0 + LABEL_FAR - LABEL_NEAR));
+      room = Math.min(room, Math.hypot(ddx, ddy) - n.r - 1);
+    }
+    const reachX = WANDER + WAVE + BREATH * Math.abs(n.x - cx);
+    const reachY = WANDER + WAVE + BREATH * Math.abs(n.y - cy);
+    n.free = Math.max(0, Math.min(1, room / Math.hypot(reachX, reachY)));
+  }
 
   // Sprites: a solid dot per distinct node radius (quarter-px steps) and the
   // week-node halos, drawn once.
@@ -127,40 +177,21 @@ export function createScene(layout, weeks, W, H, dpr = 1) {
   });
   const sprites = { dots, halo: halo(r7 * 3, 0.26), haloOn: halo(r7 * 4.4, 0.5) };
 
-  // Resting layers at their formed positions: one per edge group, one for
-  // the nodes. Each edge carries its own (length-faded) opacity; frame() only
-  // multiplies a layer's opacity as a whole.
-  const layer = (paint) => {
-    const c = makeCanvas(Math.round(W * dpr), Math.round(H * dpr));
-    const g = c.getContext("2d");
-    g.setTransform(dpr, 0, 0, dpr, 0, 0);
-    paint(g);
-    return c;
-  };
-  const edgeLayers = GROUPS.map((_, gi) => layer((g) => {
-    g.lineWidth = 0.8 * sc;
-    for (const ed of edges) {
-      if (!ed.rest || ed.group !== gi) continue;
-      g.strokeStyle = rgba(CYAN, EDGE_ALPHA * ed.len);
-      g.beginPath(); g.moveTo(nodes[ed.a].x, nodes[ed.a].y); g.lineTo(nodes[ed.b].x, nodes[ed.b].y); g.stroke();
-    }
-  }));
-  // every other edge, for the entrance flash
-  const sweepLayer = layer((g) => {
-    g.lineWidth = 0.8 * sc;
-    g.strokeStyle = rgba(CYAN, SWEEP_ALPHA);
-    g.beginPath();
-    for (const ed of edges) {
-      if (ed.rest) continue;
-      g.moveTo(nodes[ed.a].x, nodes[ed.a].y); g.lineTo(nodes[ed.b].x, nodes[ed.b].y);
-    }
-    g.stroke();
-  });
-  const nodeLayer = layer((g) => {
-    for (const n of nodes) { g.globalAlpha = n.a; blit(g, dots.get(n.key), n.x, n.y); }
-  });
+  // The full edge list (minus the resting edges) at the formed positions,
+  // for the entrance flash.
+  const sweepLayer = makeCanvas(Math.round(W * dpr), Math.round(H * dpr));
+  const sg = sweepLayer.getContext("2d");
+  sg.setTransform(dpr, 0, 0, dpr, 0, 0);
+  sg.lineWidth = 0.8 * sc;
+  sg.strokeStyle = rgba(CYAN, SWEEP_ALPHA);
+  sg.beginPath();
+  for (const ed of edges) {
+    if (ed.rest) continue;
+    sg.moveTo(nodes[ed.a].x, nodes[ed.a].y); sg.lineTo(nodes[ed.b].x, nodes[ed.b].y);
+  }
+  sg.stroke();
 
-  return { kind, W, H, sc, cx: W / 2, cy: H / 2, nodes, anchors, edges, incident, sprites, edgeLayers, sweepLayer, nodeLayer };
+  return { kind, W, H, sc, cx, cy, nodes, anchors, edges, incident, restBatches, sprites, sweepLayer };
 }
 
 // A square sprite of radius R (CSS px) rendered at dpr.
@@ -180,27 +211,39 @@ function blit(ctx, sp, x, y, scale = 1) {
 }
 
 // The clock: entrance progress e, scatter D (1 -> 0 over the entrance), idle
-// phase u in [0, 1) and the breathing scale k. Exposed for dev checks.
+// phase u in [0, 1) and the swell k. Exposed for dev checks.
 export function clock(t) {
   const e = t < ENTRANCE ? Math.max(0, t) / ENTRANCE : 1;
   const u = ((((t - ENTRANCE) % LOOP) + LOOP) % LOOP) / LOOP;
-  return { e, D: 1 - smoother(e / GATHER_END), u, k: 1 + BREATH * Math.sin(TAU * u) };
+  return { e, D: 1 - smoother(e / GATHER_END), u, k: BREATH * Math.sin(TAU * u) };
 }
 
-const groupBreath = (g, u) => 0.7 + 0.3 * Math.sin(TAU * GROUPS[g].f * u + GROUPS[g].ph);
+const groupBreath = (g, u) => 0.55 + 0.45 * Math.sin(TAU * GROUPS[g].f * u + GROUPS[g].ph);
 
+// Node positions at t. Idle motion comes in as the nodes arrive (1 - D), so
+// it is fully on, with no step, when the entrance hands over to the loop.
 export function positions(s, t) {
-  const { D, k } = clock(t);
-  return s.nodes.map((n) => [
-    s.cx + k * (n.x - s.cx) + D * (n.sx - n.x),
-    s.cy + k * (n.y - s.cy) + D * (n.sy - n.y),
-  ]);
+  const { D, u, k } = clock(t);
+  const on = 1 - D;
+  const a = TAU * u;
+  return s.nodes.map((n) => {
+    const m = on * n.free;
+    // the wave rolls left to right, one crest per loop
+    const w = a - (TAU * n.x) / s.W;
+    const dx = k * (n.x - s.cx)
+      + WANDER * (0.8 * Math.sin(n.mx[0] * a + n.mx[1]) + 0.2 * Math.sin(3 * a + n.mx[2]))
+      + WAVE * Math.sin(w);
+    const dy = k * (n.y - s.cy)
+      + WANDER * (0.8 * Math.sin(n.my[0] * a + n.my[1]) + 0.2 * Math.sin(3 * a + n.my[2]))
+      + WAVE * Math.cos(w + (Math.PI * n.y) / s.H);
+    return [n.x + D * (n.sx - n.x) + m * dx, n.y + D * (n.sy - n.y) + m * dy];
+  });
 }
 
 // active: index into scene.anchors of the hovered/focused live week, or -1.
 export function frame(ctx, s, t, active = -1) {
   const { W, H, sc } = s;
-  const { e, D, u, k } = clock(t);
+  const { e, D, u } = clock(t);
   ctx.clearRect(0, 0, W, H);
 
   const P = positions(s, t);
@@ -215,21 +258,25 @@ export function frame(ctx, s, t, active = -1) {
   const dim = lit.size ? 0.45 : 1;
 
   // --- edges -------------------------------------------------------------
-  // Always the pre-rendered layers, at the formed positions (breathing scale
-  // k). No edges are drawn while nodes are still gathering; the resting edges
-  // fade in once they have arrived, and the full edge list flashes once.
+  // No edges while nodes are still gathering; the resting edges fade in once
+  // they have arrived, and the full edge list flashes once.
   const restIn = smoother((e - 0.62) / 0.33);
   const flash = e > 0.68 && e < 0.98 ? Math.sin((Math.PI * (e - 0.68)) / 0.3) : 0;
-  if (restIn > 0 || flash > 0) {
-    ctx.save();
-    ctx.translate(s.cx, s.cy); ctx.scale(k, k); ctx.translate(-s.cx, -s.cy);
-    if (flash > 0) { ctx.globalAlpha = flash * dim; ctx.drawImage(s.sweepLayer, 0, 0, W, H); }
-    s.edgeLayers.forEach((c, g) => {
-      ctx.globalAlpha = restIn * groupBreath(g, u) * dim;
-      ctx.drawImage(c, 0, 0, W, H);
-    });
-    ctx.restore();
+  if (flash > 0) {
+    ctx.globalAlpha = flash * dim;
+    ctx.drawImage(s.sweepLayer, 0, 0, W, H);
   }
+  if (restIn > 0) {
+    ctx.lineWidth = 0.8 * sc;
+    ctx.strokeStyle = rgba(CYAN, 1);
+    for (const b of s.restBatches) {
+      ctx.globalAlpha = b.alpha * restIn * groupBreath(b.g, u) * dim;
+      ctx.beginPath();
+      for (const [i, j] of b.ends) { ctx.moveTo(P[i][0], P[i][1]); ctx.lineTo(P[j][0], P[j][1]); }
+      ctx.stroke();
+    }
+  }
+  ctx.globalAlpha = 1;
   if (hotEdges.size) {
     ctx.strokeStyle = rgba(CYAN, 0.5);
     ctx.lineWidth = 1 * sc;
@@ -239,24 +286,19 @@ export function frame(ctx, s, t, active = -1) {
   }
 
   // --- ambient nodes ------------------------------------------------------
-  if (D === 0) {
-    ctx.save();
-    ctx.translate(s.cx, s.cy); ctx.scale(k, k); ctx.translate(-s.cx, -s.cy);
-    ctx.globalAlpha = dim;
-    ctx.drawImage(s.nodeLayer, 0, 0, W, H);
-    ctx.restore();
-  } else {
-    const fadeIn = 0.35 + 0.65 * smoother(e / 0.5);
-    s.nodes.forEach((n, i) => {
-      ctx.globalAlpha = n.a * fadeIn * dim;
-      blit(ctx, s.sprites.dots.get(n.key), P[i][0], P[i][1]);
-    });
-    ctx.globalAlpha = 1;
-  }
+  const fadeIn = 0.35 + 0.65 * smoother(e / 0.5);
+  const tw = TWINKLE * (1 - D);
+  const a = TAU * u;
+  s.nodes.forEach((n, i) => {
+    if (lit.has(i)) return;
+    ctx.globalAlpha = Math.min(1, n.a * (1 + tw * Math.sin(n.tw[0] * a + n.tw[1]))) * fadeIn * dim;
+    blit(ctx, s.sprites.dots.get(n.key), P[i][0], P[i][1]);
+  });
+  ctx.globalAlpha = 1;
   for (const i of lit) blit(ctx, s.sprites.dots.get(s.nodes[i].key), P[i][0], P[i][1], 1.4);
 
   // --- week nodes and their tethers --------------------------------------
-  const A = s.anchors.map((an) => [an.x, an.y + 1.5 * sc * Math.sin(TAU * u + an.ph)]);
+  const A = s.anchors.map((an) => [an.x, an.y + BOB * sc * Math.sin(a + an.ph)]);
   const tetherIn = smoother((e - 0.45) / 0.45);
   s.anchors.forEach((an, i) => {
     const on = i === active && an.live;
