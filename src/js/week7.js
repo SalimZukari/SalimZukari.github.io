@@ -346,6 +346,10 @@ function showEvidence(p, target) {
 
 function pin(k) {
   hero.pinned = k;
+  if (!hero.entered && geo) {   // picked from the list before the chart was in view: draw it now
+    hero.entered = true;
+    paint(false);
+  }
   const p = PAIRS[k];
   setReadout($("hero-readout"), pairReadout(p) + showEvidence(p, $("hero-readout")));
   d3.select("#hero-chart").selectAll("circle.w7-dot").attr("stroke", (q) => (q === k ? "#fff" : "none"));
@@ -360,10 +364,17 @@ function binReadout(i) {
 }
 const settingLabel = () => `${hero.prov === "all" ? "all pages" : "third-party pages only"}, list sentences ${hero.lists}`;
 
+// The hero is built once per width (draw) and then animated between settings
+// (paint): dots glide to their new bin or shrink away, the share line, the null
+// boxes and the labels tween. The first paint waits until the chart scrolls into
+// view and plays an entrance. Under prefers-reduced-motion every duration is 0.
+const DUR = () => (prefersReduced() ? 0 : 750);
+let geo = null; // scales and layers of the current hero SVG
+
 function draw() {
   const el = $("hero-chart");
   el.innerHTML = "";
-  const key = KEY(), S = D.null.settings[key];
+  const S = D.null.settings[KEY()];
   const W = Math.max(300, el.clientWidth), narrow = W < 560;
   const strip = narrow ? 46 : 58, gap = 14, Hm = narrow ? 230 : 280, M = { l: 44, r: 10, t: 22, b: 54 };
   const top1 = M.t, top2 = top1 + strip + gap, top3 = top2 + Hm + gap, Htot = top3 + strip + M.b;
@@ -385,46 +396,99 @@ function draw() {
   svg.append("text").attr("x", W - M.r).attr("y", Htot - 4).attr("text-anchor", "end").attr("font-size", 11)
     .text(narrow ? "sentences shared (weight)" : "co-mention weight: sentences that name both pages' subjects");
 
-  // null bands
-  const bandW = bw * 0.46;
-  S.bins.forEach((b, i) => {
-    if (!b.n) return;
-    svg.append("rect").attr("x", cx(i) - bandW / 2).attr("width", bandW).attr("y", y(b.hi)).attr("height", Math.max(1, y(b.lo) - y(b.hi)))
-      .attr("fill", C_NULL).attr("fill-opacity", 0.22).attr("stroke", C_NULL).attr("stroke-opacity", 0.6);
-    svg.append("line").attr("x1", cx(i) - bandW / 2).attr("x2", cx(i) + bandW / 2).attr("y1", y(b.nullMean)).attr("y2", y(b.nullMean))
-      .attr("stroke", C_NULL).attr("stroke-width", 2);
-  });
+  const g = {
+    bands: svg.append("g"), means: svg.append("g"), dots: svg.append("g"),
+    line: svg.append("path").attr("class", "w7-line").attr("fill", "none").attr("stroke", C_LINE).attr("stroke-width", 2.4),
+    bins: svg.append("g"), labs: svg.append("g"),
+  };
+  geo = { W, narrow, strip, top1, top3, bins, x, bw, cx, y, bandW: bw * 0.46, g, shown: false };
+  // the entrance plays once, when the chart first scrolls into view; resizes repaint without it
+  if (hero.entered) paint(false);
+  else {
+    const io = new IntersectionObserver((entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      io.disconnect();
+      hero.entered = true;
+      paint(false, true);
+    }, { threshold: 0.25 });
+    io.observe(el);
+  }
+}
 
-  // dots
+function paint(animate, entrance = false) {
+  if (!geo) return;
+  const { narrow, strip, top1, top3, bins, bw, cx, y, bandW, g } = geo;
+  const key = KEY(), S = D.null.settings[key], dur = animate || entrance ? DUR() : 0;
+  const tr = (sel, delay = 0) => sel.transition().duration(dur).delay(delay).ease(d3.easeCubicInOut);
+
+  // null boxes and means, keyed by bin, so they slide to their new range
+  const bandData = S.bins.map((b, i) => ({ ...b, i }));
+  g.bands.selectAll("rect").data(bandData, (b) => b.i).join((en) => en.append("rect")
+    .attr("x", (b) => cx(b.i) - bandW / 2).attr("width", bandW).attr("y", y(0)).attr("height", 0)
+    .attr("fill", C_NULL).attr("fill-opacity", 0.22).attr("stroke", C_NULL).attr("stroke-opacity", 0.6))
+    .call((s) => tr(s, entrance ? 150 : 0).attr("y", (b) => (b.n ? y(b.hi) : y(0))).attr("height", (b) => (b.n ? Math.max(1, y(b.lo) - y(b.hi)) : 0))
+      .attr("opacity", (b) => (b.n ? 1 : 0)));
+  g.means.selectAll("line").data(bandData, (b) => b.i).join((en) => en.append("line")
+    .attr("x1", (b) => cx(b.i) - bandW / 2).attr("x2", (b) => cx(b.i) + bandW / 2).attr("y1", y(0)).attr("y2", y(0))
+    .attr("stroke", C_NULL).attr("stroke-width", 2))
+    .call((s) => tr(s, entrance ? 150 : 0).attr("y1", (b) => y(b.nullMean || 0)).attr("y2", (b) => y(b.nullMean || 0)).attr("opacity", (b) => (b.n ? 1 : 0)));
+
+  // dots, keyed by pair: they glide to their new bin, new ones grow in, dropped ones shrink away
+  const r = narrow ? 3 : 3.6;
   const vis = PAIRS.map((_, k) => k).filter((k) => weightOf(PAIRS[k], key) > 0);
   const dx = (k) => cx(binOf(weightOf(PAIRS[k], key))) + jitter(PAIRS[k].a, PAIRS[k].b) * bw * 0.86;
   const dy = (k) => (PAIRS[k].h ? top1 : top3) + strip / 2 + jitter(PAIRS[k].b + 7, PAIRS[k].a + 3) * (strip - 10);
   const describe = (k) => {
     const p = PAIRS[k];
-    return `<strong>${esc(pairName(p))}</strong><br>${weightOf(p, key)} sentence(s) · ${p.h ? "hyperlinked" : "not hyperlinked"}${p.hand ? `<br>our reading: ${esc(TL()[p.hand])}` : ""}`;
+    return `<strong>${esc(pairName(p))}</strong><br>${weightOf(p, KEY())} sentence(s) · ${p.h ? "hyperlinked" : "not hyperlinked"}${p.hand ? `<br>our reading: ${esc(TL()[p.hand])}` : ""}`;
   };
-  svg.append("g").selectAll("circle.w7-dot").data(vis, (k) => k).join("circle").attr("class", "w7-dot")
-    .attr("cx", dx).attr("cy", dy).attr("r", narrow ? 3 : 3.6)
-    .attr("fill", (k) => (PAIRS[k].h ? C_LINK : C_NO)).attr("fill-opacity", 0.55)
-    .attr("stroke", (k) => (k === hero.pinned ? "#fff" : "none")).attr("stroke-width", 2)
-    .call(bindTip, describe, { onShow: (e, k) => pin(k) });
+  const stagger = (k) => (entrance ? 250 + binOf(weightOf(PAIRS[k], key)) * 90 + (k % 40) * 4 : 0);
+  g.dots.selectAll("circle.w7-dot").data(vis, (k) => k).join(
+    (en) => en.append("circle").attr("class", "w7-dot").attr("cx", dx).attr("cy", dy).attr("r", 0)
+      .attr("fill", (k) => (PAIRS[k].h ? C_LINK : C_NO)).attr("fill-opacity", 0.55).attr("stroke-width", 2)
+      .call(bindTip, describe, { onShow: (e, k) => pin(k) })
+      .call((s) => s.transition().duration(dur).delay(stagger).attr("r", r)),
+    (up) => up.call((s) => tr(s).attr("cx", dx).attr("cy", dy).attr("r", r)),
+    (ex) => ex.call((s) => s.transition().duration(dur / 2).attr("r", 0).remove()))
+    .attr("stroke", (k) => (k === hero.pinned ? "#fff" : "none"));
 
-  // the observed share
+  // the observed share: the line morphs, the bin points and labels slide
   const mine = binShares(PAIRS, key);
   const pts = mine.map((m, i) => ({ i, share: m.share })).filter((m) => m.share != null);
-  svg.append("path").datum(pts).attr("fill", "none").attr("stroke", C_LINE).attr("stroke-width", 2.4)
-    .attr("d", d3.line().x((m) => cx(m.i)).y((m) => y(m.share)));
-  svg.append("g").selectAll("circle").data(pts).join("circle").attr("class", "w7-bin")
-    .attr("cx", (m) => cx(m.i)).attr("cy", (m) => y(m.share)).attr("r", 6).attr("fill", C_LINE).attr("stroke", "#0b1020").attr("stroke-width", 1.5)
-    .attr("tabindex", 0).attr("role", "button").attr("aria-label", (m) => `${bins[m.i]} sentences: ${pct(m.share)} hyperlinked, null ${pct(S.bins[m.i].nullMean)}`)
-    .call(bindTip, (m) => binReadout(m.i), { onShow: (e, m) => setReadout($("hero-bin-readout"), binReadout(m.i)) });
-  svg.append("g").selectAll("text.lab").data(pts).join("text").attr("class", "lab")
-    .attr("x", (m) => cx(m.i) + (m.i === bins.length - 1 ? -9 : 9)).attr("text-anchor", (m) => (m.i === bins.length - 1 ? "end" : "start")).attr("y", (m) => y(m.share) - 8).attr("font-size", 11).attr("fill", C_LINE).attr("pointer-events", "none")
+  const line = d3.line().x((m) => cx(m.i)).y((m) => y(m.share));
+  if (entrance && dur) {
+    g.line.datum(pts).attr("d", line);
+    const len = g.line.node().getTotalLength();
+    g.line.attr("stroke-dasharray", `${len} ${len}`).attr("stroke-dashoffset", len)
+      .transition().delay(500).duration(dur * 1.4).ease(d3.easeCubicOut).attr("stroke-dashoffset", 0)
+      .on("end", function () { d3.select(this).attr("stroke-dasharray", null); });
+  } else if (g.line.attr("d") && pts.length === g.line.datum().length) {
+    tr(g.line.datum(pts)).attr("d", line);
+  } else {
+    g.line.datum(pts).attr("d", line);
+  }
+  const binDelay = (m) => (entrance ? 500 + m.i * 160 : 0);
+  g.bins.selectAll("circle").data(pts, (m) => m.i).join(
+    (en) => en.append("circle").attr("class", "w7-bin").attr("cx", (m) => cx(m.i)).attr("cy", (m) => y(m.share)).attr("r", 0)
+      .attr("fill", C_LINE).attr("stroke", "#0b1020").attr("stroke-width", 1.5).attr("tabindex", 0).attr("role", "button")
+      .call(bindTip, (m) => binReadout(m.i), { onShow: (e, m) => setReadout($("hero-bin-readout"), binReadout(m.i)) })
+      .call((s) => s.transition().duration(dur).delay(binDelay).attr("r", 6)),
+    (up) => up.call((s) => tr(s).attr("cy", (m) => y(m.share))),
+    (ex) => ex.remove())
+    .attr("aria-label", (m) => `${bins[m.i]} sentences: ${pct(m.share)} hyperlinked, null ${pct(S.bins[m.i].nullMean)}`);
+  const last = bins.length - 1;
+  g.labs.selectAll("text").data(pts, (m) => m.i).join(
+    (en) => en.append("text").attr("x", (m) => cx(m.i) + (m.i === last ? -9 : 9)).attr("text-anchor", (m) => (m.i === last ? "end" : "start"))
+      .attr("y", (m) => y(m.share) - 8).attr("font-size", 11).attr("fill", C_LINE).attr("pointer-events", "none").attr("opacity", 0)
+      .call((s) => s.transition().duration(dur).delay(binDelay).attr("opacity", 1)),
+    (up) => up.call((s) => tr(s).attr("y", (m) => y(m.share) - 8)),
+    (ex) => ex.remove())
     .text((m) => pct(m.share));
 }
 
 function update() {
-  draw();
+  if (!geo || geo.W !== Math.max(300, $("hero-chart").clientWidth)) draw();
+  else paint(true);
   if (hero.pinned != null) pin(hero.pinned);
   const key = KEY(), S = D.null.settings[key], sm = summary(PAIRS, key);
   setReadout($("hero-bin-readout"),
