@@ -1,0 +1,78 @@
+# Week 7 hand labels: a seeded sample of page-subject pairs (scripts/week7_analyze.py, HAND_SEED = 7).
+# 40 text-only pairs (co-mentioned in >= 1 sentence, no hyperlink either way) and 20 link-only pairs
+# (hyperlinked, never in one sentence). Written by Claude, the AI assistant on this project, and NOT
+# checked blind by the group. Text-only pairs were read from a sheet that showed only the two
+# names and their co-mention sentences, in shuffled order: no link status, provenance, source page,
+# entity counts or automatic flags. Link-only pairs were read from the sentences on each page that
+# name the other character (plain string match), plus the spaCy labels inside those sentences,
+# which the categories need. Link status is known for these by construction.
+# Text-only labels: relationship (>= 1 sentence describes the two interacting or related in a story,
+# hostile or friendly) | list (only roster or enumeration sentences) | comic (a name used as the title
+# of a comic) | creator | alias (one character under two names) | mention (named together without
+# interacting: comparison, film-production talk, a list of one character's appearances) | error (the
+# name in the sentence is a different character than the page it was mapped to).
+# Link-only labels: pronoun (the sentence naming the other refers to the subject by pronoun or "the
+# character") | nonperson (one of the two names is in the sentence but typed as a non-person and lost)
+# | separate (named, but not in a sentence with the subject's name: a list item, or an alias the
+# table lacks) | absent (neither page names the other in the plain text: infobox, navbox or See also).
+kind	a	b	label	note
+text	Abomination_(character)	Hawkeye_(comics)	relationship	"After encounters against Avengers Wonder Man and Hawkeye": a fight, told in passing
+text	Bill_Foster_(character)	Blade_(character)	list	a real-world list of early Black Marvel characters with debut years
+text	Black_Cat_(Marvel_Comics)	Spider-Woman	comic	"the Black Cat intended to debut in Spider-Woman": the series, not the character
+text	Black_Knight_(Marvel_Comics)	Devil_Dinosaur	list	the 22-name list of the Phoenix's tournament champions
+text	Black_Panther_(character)	Phoenix_Force	list	the same 22-name tournament list ("the Phoenix chooses ...")
+text	Blue_Eagle_(character)	Hawkeye_(comics)	relationship	"Black Widow and Hawkeye later kill Blue Eagle and take his wings"
+text	Blue_Marvel	Marvel_Boy_(Robert_Grayson)	error	the "Blue Marvel" here is a Thanos-made duplicate of Marvel Boy, not Adam Brashear (the Blue Marvel page)
+text	Captain_Marvel_(Marvel_Comics)	Quicksilver_(Marvel_Comics)	mention	one long sentence listing Black Bolt's appearances; the two never meet in it
+text	Darkdevil	Spider-Girl	relationship	Darkdevil helps Spider-Girl stop the Red Queen
+text	Deathlok	Ghost_Rider	list	two team line-ups ("alongside Bishop, Cosmic Ghost Rider, Deathlok ..."; "aided by the Hulk, Ghost Rider, ...")
+text	Devil_Dinosaur	Shang-Chi	list	the tournament list
+text	Ghost_Rider	Hulk_2099	comic	a list of 2099 comic titles (Ghost Rider 2099, Hulk 2099, ...)
+text	Ghost_Rider	Man-Thing	list	a Midnight Sons roster and a list of monsters someone meets
+text	Ghost_Rider_(Johnny_Blaze)	Human_Torch	list	a list of monsters and adventurers someone meets
+text	Hank_Pym	Hulk	mention	"Hank Pym is an intelligent, Hulk-like brute": a comparison in an alternate reality
+text	Hank_Pym	She-Hulk	relationship	someone helps She-Hulk and Hank Pym in a recovery mission
+text	Hawkeye_(comics)	Hulkling	relationship	Hawkeye and Patriot rescue their teammate Hulkling (Young Avengers)
+text	Hawkeye_(comics)	Nomad_(Marvel_Comics)	relationship	a confrontation with Hawkeye pushes Rogers to become Nomad
+text	Hawkeye_(comics)	Quicksilver_(Marvel_Comics)	relationship	Quicksilver kills Hawkeye; Pietro dies saving him; teammates again
+text	Hawkeye_(comics)	Silencer_(comics)	relationship	Silencer is hired to kill Hawkeye and fights him
+text	Hulk	Moon_Knight	relationship	in Earth-2099 Moon Knight recruits the Hulk; the other three sentences use Hulk! as a magazine title
+text	Hulk	Spider-Woman	relationship	Spider-Woman and Noh-Varr help fight the Hulk during Fear Itself
+text	Hulkling	Marvel_Boy_(Robert_Grayson)	relationship	"With his friends Marvel Boy (Noh-Varr) and Prodigy, Hulkling tries to save ..."
+text	Human_Torch	Moon_Knight	list	the Arachknight sentence: a list of fused characters
+text	Human_Torch	Storm_(Marvel_Comics)	error	"force Storm to help open the Negative Zone portal": a Storm of the Fantastic Four, not Ororo Munroe
+text	Hybrid_(Scott_Washington)	Rom_the_Space_Knight	relationship	"Two of Rom's greatest foes were Hybrid ..."
+text	Iron_Fist_(character)	Paladin_(comics)	relationship	Iron Fist and Paladin free Misty Knight from mind control together
+text	Jean_Grey	Leech_(character)	mention	film-production talk: a director wanted Wolverine to carry Leech to Jean
+text	Jean_Grey	Shatterstar	relationship	Shatterstar, turned into a hound, tries to kill the time-displaced Jean Grey
+text	Luke_Cage	Wolverine_(character)	list	the tournament list
+text	Marvel_Boy_(Robert_Grayson)	Phyla-Vell	list	a 2020 Guardians of the Galaxy roster
+text	Phil_Urich	Ricochet_(comics)	list	"Members of this group included Phil Urich, Turbo, Lightspeed, and Ricochet": a roster of four
+text	Phyla-Vell	Rocket_Raccoon	list	the same Guardians roster
+text	Sabra_(character)	Storm_(Marvel_Comics)	list	a roster of Death's team (13 names)
+text	Scarlet_Witch	Spider-Woman	relationship	Wanda judges teammate Spider-Woman; Spider-Woman offers her a return to the Avengers
+text	Shang-Chi	Wolverine_(character)	relationship	Wolverine is sent to protect Zhilan and confronts Shang-Chi; the other sentence is the tournament list
+text	Spider-Girl	Venom_(character)	alias	alternate realities where Spider-Girl is Venom, or a hybrid with both powers
+text	Spider-Man	Spider-Woman_(Jessica_Drew)	relationship	one sentence: in current continuity she is a clone of Peter Parker; the other nine are reception and comparison
+text	Spider-Man_Noir	Spider-Woman	list	a roster of Spider-powered people who team up
+text	Spider-Woman	Venom_(character)	relationship	on Earth-65 Spider-Woman (Gwen) is given the Venom symbiote
+link	Anne_Weying	Spider-Woman	separate	only a one-line list item on the Spider-Woman page: "She-Venom (Anne Weying)"
+link	Bill_Foster_(character)	Doctor_Nemesis	separate	the Doctor Nemesis subject is named "Stockton", a name the resolver doesn't tie to the page
+link	Black_Rider_(character)	Two-Gun_Kid	nonperson	"Kid Colt and the Black Rider": both typed ORG; the other side is a list fragment
+link	Blackwulf	Hank_Pym	absent	neither page names the other (Pym, Blackwulf, Lucian searched)
+link	Bug_(Marvel_Comics)	Genis-Vell	absent	Bug's page names Captain Marvel only as a comic series; no Genis anywhere
+link	Captain_Marvel_(Marvel_Comics)	Radioactive_Man_(comics)	nonperson	"killed by Radioactive Man of the Masters of Evil": one ORG span; Captain Marvel tagged as just "Marvel"
+link	Eddie_Brock	Morbius	nonperson	"Venom, accompanied by Black Cat, Cloak, Morbius, and Spider-Man": Morbius typed ORG
+link	Emma_Frost	Shang-Chi	nonperson	"Frost claimed a Cosmic Cube fragment from the unconscious Shang-Chi": Frost typed ORG
+link	Fabio_Medina	Spider-Man	pronoun	"The character is depicted ... in stories featuring the Miles Morales version of Spider-Man"
+link	Firebird_(Marvel_Comics)	Moondragon	pronoun	"She assisted Hellcat, Monica Rambeau, Moondragon ...": pronoun, and Moondragon is also typed GPE
+link	Franklin_Richards_(character)	Hawkeye_(comics)	pronoun	"This version originates from a pocket dimension created by Franklin Richards"
+link	Hellion_(character)	Phoenix_Force	absent	the only mention is the comic title Phoenix Resurrection #2
+link	Hulk	Machine_Man	nonperson	"battling the Hulk": Hulk typed ORG, in a sentence the splitter cut at "vol."
+link	Jack_Monroe_(character)	William_Burnside_(character)	pronoun	"He became an adventurer and the partner of William Burnside"
+link	Jessica_Jones	Spider-Girl	pronoun	"She fought crime as ... Spider-Girl"
+link	Jubilee_(character)	Rachel_Summers	separate	the subject appears as "Rachel Grey", an alias the table lacks, in a roster sentence
+link	Northstar_(character)	Puck_(Marvel_Comics)	pronoun	"received coaching from his teammate Puck"
+link	Peggy_Carter	Rikki_Barnes	nonperson	"Rikki becomes the sidekick of Peggy Carter": the bare "Rikki" fails the majority vote
+link	Rom_the_Space_Knight	Venom_(character)	absent	neither page names the other (Rom, Venom, symbiote searched)
+link	She-Hulk	Timeslip_(comics)	absent	neither page names the other (Timeslip, Rina, She-Hulk, Jennifer, Walters searched)

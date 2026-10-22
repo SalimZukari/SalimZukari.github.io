@@ -65,7 +65,11 @@ export const WEEKS = [
   {
     n: 7,
     courseTitle: "NLP III",
-    status: "coming",
+    title: "Named Together, Mostly Linked Already",
+    teaser: "Can the prose rebuild the Marvel link network? Mostly it redraws it: two characters named in one sentence are usually hyperlinked, far beyond a degree-preserving null, even when the sentence sits on a third page. But it finds only 40% of the links, and the unlinked pairs it adds from third-party pages are mostly rosters.",
+    status: "live",
+    href: "weeks/week7.html",
+    course: "https://sunelehmann.com/socialgraphs2026-web/weeks/week7.html",
   },
   {
     n: 8,

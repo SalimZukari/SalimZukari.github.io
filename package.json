@@ -13,6 +13,8 @@
     "validate:week5": "node scripts/week5_validate_browser.mjs",
     "analyze:week6": "python scripts/week6_analyze.py",
     "validate:week6": "node scripts/week6_validate_browser.mjs",
+    "analyze:week7": "python scripts/week7_analyze.py",
+    "validate:week7": "node scripts/week7_validate_browser.mjs",
     "layout:hero": "node scripts/hero_layout.mjs",
     "start": "npx --yes http-server . -p 8080 -c-1",
     "serve": "npm run start"

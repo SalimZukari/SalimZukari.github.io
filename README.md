@@ -19,7 +19,8 @@ Course home: https://sunelehmann.com/socialgraphs2026-web/index.html
 | 4 | Communities & backbones | [Solid Cores, Moving Borders](weeks/week4.html) — where are the borders of philosophy? Louvain stability, Infomap, overlap, disparity backbone on the philosophers network | Live |
 | 5 | The language half · NLP I | [Fame Buys Length, Not New Words](weeks/week5.html) — does fame buy you words? Heaps' curves with the most-linked Marvel characters read first, against 500 random page orders | Live |
 | 6 | NLP II | [Strangers in the Graph Are Mostly Namesakes](weeks/week6.html) — names or meaning? TF-IDF closeness against network distance, three name masks, a node-label permutation null and 41 pairs read by hand | Live |
-| 7–8 | NLP III, Networks × language | — | Coming |
+| 7 | NLP III | [Named Together, Mostly Linked Already](weeks/week7.html) — can the prose rebuild the graph? A spaCy sentence co-mention network on the page subjects against the undirected Week 1 links, split by provenance (own page vs third-party page), against 1,000 degree-preserving rewirings, with 60 pairs read by hand | Live |
+| 8 | Networks × language | — | Coming |
 
 The Week 1 page includes a dedicated **🧠 Course Exercise** section mapping the Week 1
 questions (degree, degree sums, average degree, density, degree distribution, in/out-degree,
@@ -61,6 +62,16 @@ Week 6 reuses those files and adds one file of our own:
 
 - `data/raw/week6_hand_labels.tsv`: our reading of the 41 close-but-far page pairs (namesake / mantle / story / template / pronoun),
   one line of evidence each. Written by hand, not downloaded; the header says how it was made and why it is not blind.
+
+Week 7 reuses the same three files and adds two of our own:
+
+- `data/raw/week7_ner_gold_sample.tsv`: the 7.8 reference set, 80 sentences (seed-42 draw) with 174 hand-labelled PERSON spans.
+  Labelled by Claude (the AI assistant on the project) before any model output was seen; one annotator, not blind-checked by the group.
+- `data/raw/week7_edge_labels.tsv`: our reading of a seed-7 sample of 40 text-only and 20 link-only page pairs, one reason each.
+  Written by Claude from a reading sheet without link status or flags; not blind-checked by the group. The header gives the categories.
+
+The untouched 7.8 spaCy output (`ner_mentions_raw.tsv`, 4.2 MB) is not committed: the pipeline re-runs spaCy, caches the result in
+`data/cache/` and, when the file sits in the sibling `week7/` working folder, checks its row count and a hash of its columns.
 
 ## Analysis pipelines
 
@@ -128,11 +139,26 @@ widget and loads on first use. The shuffles and Word2Vec are cached in `data/pro
 page's in-browser fates, cross-tab and stacked bars (`src/js/week6_core.js`) against the JSON. `weeks/week6/week6_gonuts.ipynb`
 holds the exploration and validation cells. Needs `gensim` for the Word2Vec row (no GloVe download).
 
+**Week 7 — `scripts/week7_analyze.py` (+ `scripts/week7_ner.py`) → `data/processed/week7.json`, `data/processed/week7_evidence.json`.**
+Re-runs the 7.8 spaCy pipeline (`en_core_web_sm`, one paragraph per document, lemmatizer off) and the 7.8 resolution rules, which live in
+`week7_ner.py` (lifted from the exercise notebook), and reproduces every 7.8 number before applying anything new: P/R on the gold sample,
+the 1,848 / 8,401 sentence network, 640 page-subject edges at 64% hyperlinked. Then it maps each of the 303 pages to at most one
+resolved entity (title_name + alias table + a stated mantle rule), compares sentence co-mention with the undirected Week 1 links on the
+mapped pages (precision, recall, own-page vs third-party provenance, a mention baseline), computes the share hyperlinked per co-mention
+weight bin against 1,000 degree-preserving double-edge-swap rewirings (seed 7), runs four robustness rows (paragraph window, raw PERSON
+spans, ≥ 1 mention, list sentences dropped), and cross-tabulates the hand labels against automatic flags. `week7_evidence.json` (the
+sentences behind each pair and every pair's fate under each construction) loads lazily. The spaCy output (parquet), the rewiring null and
+the hand-label reading sheet are cached in `data/cache/` (git-ignored), keyed on the corpus hash and the spaCy and model versions;
+`--no-cache` recomputes everything (about 5 minutes for spaCy plus 3 for the null; 25 seconds cached). `scripts/week7_validate_browser.mjs`
+(`npm run validate:week7`) checks the page's in-browser bin shares, precision, link directions and cross-tabs (`src/js/week7_core.js`)
+against the JSON. `weeks/week7/week7_gonuts.ipynb` holds the exploration and validation cells. Needs `spacy` + `en_core_web_sm` and
+`pyarrow` (for the parquet cache); no transformer models.
+
 ## Running locally
 
 Requirements: Python 3 with `pandas`, `networkx` (≥ 3.4, for `forceatlas2_layout`), `numpy`, `scipy`,
 `matplotlib`, `scikit-learn` and `infomap` (Week 4), `spacy` with its `en_core_web_sm` model (Week 5:
-`python -m spacy download en_core_web_sm`), `gensim` (Week 6), Node (for `validate:week4` / `validate:week5` / `validate:week6`), and any static file server.
+`python -m spacy download en_core_web_sm`), `gensim` (Week 6), `pyarrow` (Week 7's cache), Node (for `validate:week4` … `validate:week7`), and any static file server.
 
 ```bash
 # 1. Regenerate the analyses from the raw dataset
@@ -145,6 +171,8 @@ npm run analyze:week5    # Week 5 -> data/processed/week5.json, week5_search.jso
 npm run validate:week5   # Week 5 in-browser fit and search ranking vs the Python output
 npm run analyze:week6    # Week 6 -> data/processed/week6.json, week6_pairs.json + weeks/week6/figures/
 npm run validate:week6   # Week 6 in-browser fates, cross-tab and stacked bars vs the Python output
+npm run analyze:week7    # Week 7 -> data/processed/week7.json, week7_evidence.json (spaCy cached in data/cache/)
+npm run validate:week7   # Week 7 in-browser bin shares, precision, link directions and cross-tabs vs the Python output
 
 # 2. Serve the site locally (any static server works)
 npm start
@@ -167,11 +195,13 @@ weeks/
   week4.html                  # Week 4 — Solid Cores, Moving Borders (philosophers)
   week5.html                  # Week 5 — Fame Buys Length, Not New Words (Marvel pages as text)
   week6.html                  # Week 6 — Strangers in the Graph Are Mostly Namesakes (TF-IDF vs network distance)
+  week7.html                  # Week 7 — Named Together, Mostly Linked Already (co-mention vs hyperlinks)
   week2/                      # week2_gonuts.ipynb, week2_gonuts.md, figures/*.png (embedded in the .md)
   week3/                      # week3_gonuts.ipynb, week3_gonuts.md (figures/ is regenerated and git-ignored)
   week4/                      # week4_gonuts.ipynb, week4_gonuts.md, figures/*.png
   week5/                      # week5_gonuts.ipynb, week5_gonuts.md, figures/*.png
   week6/                      # week6_gonuts.ipynb, week6_gonuts.md, figures/fig1_names_or_meaning.png
+  week7/                      # week7_gonuts.ipynb, week7_gonuts.md (no static figures)
 week2.html                    # redirect stub -> weeks/week2.html (old links)
 src/css/styles.css            # shared dark/comic visual design system
 src/js/
@@ -185,8 +215,10 @@ src/js/
   week4.js, week4_core.js     # Week 4 page; week4_core.js = pure computations shared with the Node validator
   week5.js, week5_core.js     # Week 5 page; week5_core.js = power-law fit + Bag-of-Words ranking, shared with the Node validator
   week6.js, week6_core.js     # Week 6 page; week6_core.js = fate rule, cross-tab, stacked-bar segments, shared with the Node validator
-data/raw/                     # frozen course snapshots (Marvel weeks 1 + 4 + 5, philosophers week 4) + Wikidata caches + week6_hand_labels.tsv
-data/processed/               # analysis.json (Week 1), week2.json (Week 2), week3.json (Week 3), week4.json (Week 4), week5.json + week5_search.json (Week 5), week6.json + week6_pairs.json (Week 6)
+  week7.js, week7_core.js     # Week 7 page; week7_core.js = bin shares, precision per setting, link direction, cross-tabs, shared with the Node validator
+data/raw/                     # frozen course snapshots (Marvel weeks 1 + 4 + 5, philosophers week 4) + Wikidata caches + week6_hand_labels.tsv + week7_ner_gold_sample.tsv + week7_edge_labels.tsv
+data/cache/                   # git-ignored: Week 7 spaCy output (parquet), rewiring null, reading sheet
+data/processed/               # analysis.json (Week 1), week2.json (Week 2), week3.json (Week 3), week4.json (Week 4), week5.json + week5_search.json (Week 5), week6.json + week6_pairs.json (Week 6), week7.json + week7_evidence.json (Week 7)
 scripts/analyze.py            # Week 1 pipeline ("npm run analyze")
 scripts/week2_analyze.py      # Week 2 pipeline ("npm run analyze:week2")
 scripts/week3_analyze.py      # Week 3 pipeline ("npm run analyze:week3")
@@ -194,9 +226,12 @@ scripts/week4_analyze.py      # Week 4 pipeline ("npm run analyze:week4")
 scripts/netlib.py             # shared loaders, nulls, NMI, modularity, partition helpers
 scripts/week5_analyze.py      # Week 5 pipeline ("npm run analyze:week5")
 scripts/week6_analyze.py      # Week 6 pipeline ("npm run analyze:week6")
+scripts/week7_analyze.py      # Week 7 pipeline ("npm run analyze:week7")
+scripts/week7_ner.py          # Week 7: the 7.8 spaCy run and resolution rules, as a library
 scripts/week4_validate_browser.mjs   # "npm run validate:week4"
 scripts/week5_validate_browser.mjs   # "npm run validate:week5"
 scripts/week6_validate_browser.mjs   # "npm run validate:week6"
+scripts/week7_validate_browser.mjs   # "npm run validate:week7"
 ```
 
 ### Adding a new week

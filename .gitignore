@@ -7,6 +7,8 @@ __pycache__/
 data/processed/.week4_cache/
 data/processed/.week5_cache/
 data/processed/.week6_cache/
+# Week 7: the spaCy run (parquet), the rewiring null and the hand-label reading sheet
+data/cache/
 
 # Figures the pipelines and notebooks still write but no page or write-up shows
 # (the notebooks keep their own embedded copies). Regenerate freely; don't commit.

@@ -1290,3 +1290,37 @@ section .post-figure { max-width: 100%; }
 @media (min-width: 641px) { #toy .w5-select { width: auto; } }
 #hero .w5-controls { grid-template-columns: minmax(0, 1fr); }
 #hero-select { min-width: 0; flex: 1 1 200px; }
+
+/* ---------- Week 7: can the prose rebuild the graph ---------- */
+.w7-strip { list-style: none; margin: 18px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; counter-reset: w7step; }
+.w7-strip li { position: relative; background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px 14px 12px; counter-increment: w7step; }
+.w7-strip li::before { content: counter(w7step); position: absolute; top: 10px; right: 12px; font-family: var(--font-display); color: var(--text-faint); font-size: 1.1rem; }
+.w7-strip .v { font-family: var(--font-display); font-size: 1.55rem; color: var(--accent-3); display: block; letter-spacing: 0.5px; }
+.w7-strip .k { font-size: 0.82rem; color: var(--text); font-weight: 700; display: block; margin-bottom: 2px; }
+.w7-strip .loss { font-size: 0.78rem; color: var(--text-dim); display: block; margin-top: 6px; }
+.w7-strip .loss strong { color: var(--accent); font-weight: 700; }
+.w7-two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.w7-two .chart-wrap { margin: 0; min-width: 0; }
+.w7-two .w4-table-wrap .data-table { min-width: 0; }
+mark.w7-a { background: rgba(255, 61, 104, 0.28); color: var(--text); padding: 0 2px; border-radius: 3px; }
+mark.w7-b { background: rgba(55, 230, 255, 0.24); color: var(--text); padding: 0 2px; border-radius: 3px; }
+.w7-tag { display: inline-block; font-size: 0.7rem; letter-spacing: 0.4px; text-transform: uppercase; border: 1px solid var(--border); border-radius: 999px; padding: 0 7px; margin-left: 6px; color: var(--text-faint); font-style: normal; }
+.w7-tag.is-list { border-color: var(--accent-3); color: var(--accent-3); }
+.w7-tag.is-third { border-color: var(--accent-4); color: #b9a6ff; }
+.w7-sents { display: grid; gap: 8px; margin-top: 10px; }
+.w7-sents .w6-quote { font-size: 0.88rem; }
+.w7-verdicts { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 2px; }
+.w7-verdicts span { font-size: 0.8rem; border-radius: 999px; padding: 2px 10px; border: 1px solid var(--border); color: var(--text-dim); }
+.w7-verdicts .code { border-color: var(--accent-4); }
+.w7-verdicts .text { border-color: var(--ok); color: var(--ok); }
+.w7-fates { min-width: 0 !important; }
+.w7-fates td, .w7-fates th { white-space: nowrap; }
+#hero-chart .w7-dot:focus, #hero-chart .w7-bin:focus { outline: none; stroke: var(--accent-3); stroke-width: 2px; }
+#hero .w5-controls { grid-template-columns: minmax(0, 1fr); }
+#hero-select { min-width: 0; flex: 1 1 200px; }
+#toy .w4-controls label { flex-wrap: wrap; max-width: 100%; }
+#toy .w5-select { min-width: 0; max-width: 100%; width: 100%; }
+@media (min-width: 641px) { #toy .w5-select { width: auto; } }
+@media (max-width: 760px) {
+  .w7-two { grid-template-columns: 1fr; }
+}
