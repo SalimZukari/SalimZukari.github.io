@@ -13,11 +13,11 @@
 <body>
 <main>
   <h1>IMDB-Copy</h1>
-  <p id="msg">Opening the live demo…</p>
+  <p id="msg">Opening the live demo, this can take a few seconds…</p>
   <p><small>Not loading? <a href="https://imdb.tailde4366.ts.net/">Main site</a> · <a href="https://imdb-copy.onrender.com/">Backup site</a></small></p>
 </main>
 <script>
-  // Try the self-hosted site first; if it does not answer within 4 seconds, use the Render backup.
+  // Try the self-hosted site first; if it does not answer within 12 seconds, use the Render backup.
   var PRIMARY = "https://imdb.tailde4366.ts.net/";
   var BACKUP = "https://imdb-copy.onrender.com/";
   var done = false;
@@ -29,7 +29,7 @@
   }
   var timer = setTimeout(function () {
     go(BACKUP, "Main site is not answering, opening the backup (first load can take up to a minute)…");
-  }, 4000);
+  }, 12000);
   fetch(PRIMARY, { mode: "no-cors", cache: "no-store" })
     .then(function () { clearTimeout(timer); go(PRIMARY); })
     .catch(function () {
